@@ -1,0 +1,16 @@
+{
+  "name": "vuln-user-node",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AutoSec-Agent 标准靶场 B：企业微服务用户中心（含 IDOR / SQLi / 硬编码密钥）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

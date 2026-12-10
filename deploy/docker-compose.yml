@@ -1,0 +1,95 @@
+name: autosec-agent
+
+x-backend-env: &backend-env
+  AUTOSEC_DATABASE_URL: postgresql+asyncpg://autosec:autosec@autosec-postgres:5432/autosec
+  AUTOSEC_REDIS_URL: redis://autosec-redis:6379/5
+  AUTOSEC_SSE_REDIS_URL: redis://autosec-redis:6379/6
+  AUTOSEC_SANDBOX_REDIS_URL: redis://autosec-redis:6379/3
+  AUTOSEC_EXECUTION_MODE: celery
+  AUTOSEC_SANDBOX_MODE: docker
+  AUTOSEC_DATAAGENT_ROOT: /opt/dataagent
+  AUTOSEC_SANDBOX_NAMESPACE: autosec
+  AUTOSEC_PROJECT_ROOT: /app/var/projects
+  AUTOSEC_WORK_ROOT: /app/var
+  AUTOSEC_SANDBOX_ROOT: /app/var/sandboxes
+  AUTOSEC_ARTIFACT_ROOT: /app/var/artifacts
+  # 必须设置为 Docker 宿主机上 ./data/projects 的绝对路径（bind mount 源路径由 daemon 解析）
+  AUTOSEC_DOCKER_PROJECT_HOST_ROOT: ${AUTOSEC_DATA_DIR:-.}/projects
+  AUTOSEC_LLM_BASE_URL: ${AUTOSEC_LLM_BASE_URL:-https://tokenhub.tencentmaas.com/v1}
+  AUTOSEC_LLM_API_KEY: ${AUTOSEC_LLM_API_KEY:-}
+  AUTOSEC_LLM_MODEL: ${AUTOSEC_LLM_MODEL:-deepseek-v4.1-flash-1017}
+  AUTOSEC_JWT_SECRET: ${AUTOSEC_JWT_SECRET:-change-me-in-production}
+
+services:
+  autosec-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: autosec
+      POSTGRES_PASSWORD: autosec
+      POSTGRES_DB: autosec
+    volumes:
+      - autosec-pgdata:/var/lib/postgresql/data
+      - ../backend/sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U autosec -d autosec"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  autosec-redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
+    volumes:
+      - autosec-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  autosec-api:
+    build:
+      context: ../backend
+    environment: *backend-env
+    volumes:
+      - ./data:/app/var
+    ports:
+      - "8000:8000"
+    depends_on:
+      autosec-postgres:
+        condition: service_healthy
+      autosec-redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  autosec-worker:
+    build:
+      context: ../backend
+    command: ["celery", "-A", "autosec.worker.celery_app", "worker", "--loglevel=INFO", "--concurrency=2"]
+    environment: *backend-env
+    volumes:
+      - ./data:/app/var
+      - /var/run/docker.sock:/var/run/docker.sock
+      # 复用 dataAgent 的 app/sandbox；必须通过 DATAAGENT_ROOT 指定仓库绝对路径
+      - ${DATAAGENT_ROOT:?请设置 DATAAGENT_ROOT 为 dataAgent 仓库绝对路径}:/opt/dataagent:ro
+    depends_on:
+      autosec-postgres:
+        condition: service_healthy
+      autosec-redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  autosec-frontend:
+    build:
+      context: ../frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - autosec-api
+    restart: unless-stopped
+
+volumes:
+  autosec-pgdata:
+  autosec-redis:

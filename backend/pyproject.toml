@@ -1,0 +1,50 @@
+[project]
+name = "autosec-agent"
+version = "1.0.0"
+description = "AutoSec-Agent automated security assessment backend"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.8",
+    "pydantic-settings>=2.5",
+    "sqlalchemy[asyncio]>=2.0.35",
+    "aiosqlite>=0.20",
+    "asyncpg>=0.30",
+    "psycopg[binary]>=3.2",
+    "python-multipart>=0.0.12",
+    "PyJWT>=2.9",
+    "httpx>=0.27",
+    "redis>=5.1",
+    "celery>=5.4",
+    "jinja2>=3.1",
+    "markdown-it-py>=3.0",
+    "PyYAML>=6.0",
+    "psutil>=6.0",
+    "reportlab>=4.2",
+    "python-dotenv>=1.0",
+    # dataAgent app/sandbox 复用所需（按需导入）
+    "docker[ssh]>=7.1",
+    "loguru>=0.7",
+    "omegaconf>=2.3",
+    "deepagents>=0.7.1,<0.8",
+    # 多 Agent 状态机（不可用时后端自动降级为顺序编排）
+    "langgraph>=0.2",
+]
+
+[project.optional-dependencies]
+pdf = ["weasyprint>=62"]
+test = ["pytest>=8", "pytest-asyncio>=0.24", "anyio>=4.4"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["autosec*"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

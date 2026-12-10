@@ -1,0 +1,60 @@
+rules:
+  - id: autosec-sql-injection
+    languages: [javascript, typescript, java, python, go]
+    severity: ERROR
+    message: 可能的 SQL 注入：不可信输入拼接到 SQL 语句
+    patterns:
+      - pattern-either:
+          - pattern: $DB.query("..." + $X + "...", ...)
+          - pattern: $DB.execute("..." + $X + "...", ...)
+          - pattern: $DB.query(`...${$X}...`, ...)
+          - pattern: $STMT.executeQuery("..." + $X + "...")
+          - pattern: $STMT.execute("..." + $X + "...")
+          - pattern: cursor.execute(f"...{$X}...")
+
+  - id: autosec-command-exec
+    languages: [javascript, typescript, java, python, go]
+    severity: ERROR
+    message: 可能的命令注入：外部输入进入命令执行
+    patterns:
+      - pattern-either:
+          - pattern: child_process.exec($X, ...)
+          - pattern: eval($X, ...)
+          - pattern: Runtime.getRuntime().exec($X, ...)
+          - pattern: new ProcessBuilder($X, ...)
+          - pattern: os.system($X, ...)
+          - pattern: subprocess.run($X, ..., shell=True)
+
+  - id: autosec-file-upload
+    languages: [javascript, typescript, java]
+    severity: WARNING
+    message: 上传文件仅信任客户端 Content-Type
+    patterns:
+      - pattern-either:
+          - pattern: $UPLOAD.single(...)
+          - pattern: $FILE.transferTo(...)
+
+  - id: autosec-deserialization
+    languages: [python, java, javascript]
+    severity: ERROR
+    message: 不安全的反序列化入口
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: yaml.load(...)
+      - pattern: $OIS.readObject(...)
+      - pattern: unserialize(...)
+
+  - id: autosec-secret-leak
+    languages: [generic]
+    severity: ERROR
+    message: 源码中疑似硬编码密钥
+    pattern-regex: '(AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)'
+
+  - id: autosec-path-traversal
+    languages: [javascript, typescript, python, java]
+    severity: WARNING
+    message: 外部输入参与文件路径构造
+    pattern-either:
+      - pattern: fs.readFileSync($X, ...)
+      - pattern: path.join($BASE, $X)
+      - pattern: new File($X)
