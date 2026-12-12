@@ -1,0 +1,1760 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>AutoSec-Agent · 核心机制：智能体 / 编排 / 数据 / 沙箱 / 环境</title>
+<style>
+:root{
+  --bg:#070d18; --panel:#0e1a2c; --panel2:#122139; --panel3:#16263f;
+  --line:#1d2f4a; --line2:#27405f;
+  --text:#e8eef8; --muted:#93a4bd; --dim:#6b7f9c;
+  --blue:#4f8cff; --cyan:#2dd4bf; --red:#f2555a; --amber:#f5a524; --green:#22c55e; --violet:#a78bfa;
+  --radius:14px; --sidebar:244px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth; scroll-padding-top:24px}
+body{
+  margin:0; background:
+    radial-gradient(1100px 560px at 12% -10%, rgba(79,140,255,.16), transparent 60%),
+    radial-gradient(900px 480px at 96% 0%, rgba(45,212,191,.09), transparent 55%),
+    var(--bg);
+  color:var(--text);
+  font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-size:15px; line-height:1.78; -webkit-font-smoothing:antialiased;
+}
+a{color:var(--blue); text-decoration:none}
+code,pre,.mono{font-family:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace}
+
+#progress{position:fixed; top:0; left:0; height:3px; width:0; z-index:100;
+  background:linear-gradient(90deg,var(--blue),var(--cyan)); box-shadow:0 0 12px rgba(79,140,255,.8)}
+
+.sidebar{position:fixed; top:0; left:0; width:var(--sidebar); height:100vh; z-index:60;
+  background:linear-gradient(180deg,rgba(10,19,34,.98),rgba(7,13,24,.98));
+  border-right:1px solid var(--line); padding:22px 16px 18px; overflow-y:auto}
+.brand{display:flex; align-items:center; gap:10px; padding:0 6px 16px; border-bottom:1px solid var(--line); margin-bottom:14px}
+.brand-mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+  background:linear-gradient(140deg,var(--blue),#2a5bd7); color:#fff; font-weight:800; font-size:16px;
+  box-shadow:0 6px 18px rgba(79,140,255,.35)}
+.brand-name{font-weight:700; letter-spacing:.2px; font-size:15px}
+.brand-sub{font-size:10px; letter-spacing:1.6px; color:var(--dim); text-transform:uppercase}
+.nav-label{font-size:10px; letter-spacing:1.8px; color:var(--dim); margin:14px 8px 6px; text-transform:uppercase}
+.nav a{display:flex; gap:9px; align-items:center; padding:7px 10px; border-radius:8px; color:var(--muted);
+  font-size:13px; line-height:1.4; border-left:2px solid transparent}
+.nav a:hover{background:rgba(79,140,255,.08); color:var(--text)}
+.nav a.active{background:rgba(79,140,255,.13); color:#fff; border-left-color:var(--blue)}
+.nav a span.n{font-size:10px; color:var(--dim); min-width:16px}
+.side-foot{margin-top:20px; padding:12px 10px; border-top:1px solid var(--line); font-size:11px; color:var(--dim); line-height:1.7}
+.side-foot code{font-size:10px; white-space:normal; color:#7f93b0}
+
+main{margin-left:var(--sidebar); padding:0 clamp(20px,4vw,64px) 80px; max-width:1300px}
+section{padding:52px 0 8px; scroll-margin-top:20px}
+.sec-head{display:flex; align-items:flex-end; gap:18px; border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:26px}
+.sec-num{font-size:52px; font-weight:800; line-height:.85; letter-spacing:-2px;
+  background:linear-gradient(180deg,rgba(79,140,255,.55),rgba(79,140,255,.06));
+  -webkit-background-clip:text; background-clip:text; color:transparent; flex:none}
+.sec-title{font-size:26px; font-weight:750; margin:0 0 4px; letter-spacing:.3px}
+.sec-desc{color:var(--muted); font-size:13.5px; margin:0}
+h3{font-size:17.5px; margin:34px 0 10px; letter-spacing:.2px; display:flex; align-items:center; gap:9px}
+h3::before{content:""; width:4px; height:16px; border-radius:2px; background:linear-gradient(180deg,var(--blue),var(--cyan))}
+h4{font-size:14.5px; margin:20px 0 8px; color:#cfe0f9}
+p{margin:9px 0}
+ul,ol{margin:9px 0 9px 4px; padding-left:20px}
+li{margin:5px 0}
+li::marker{color:var(--blue)}
+strong{color:#fff; font-weight:650}
+.muted{color:var(--muted)} .dim{color:var(--dim)} .small{font-size:12.5px}
+
+.hero{padding:72px 0 26px; position:relative}
+.eyebrow{display:inline-flex; align-items:center; gap:8px; font-size:11.5px; letter-spacing:2px;
+  color:var(--cyan); text-transform:uppercase; border:1px solid rgba(45,212,191,.3);
+  background:rgba(45,212,191,.07); padding:5px 12px; border-radius:999px}
+.eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--cyan); box-shadow:0 0 8px var(--cyan); display:inline-block}
+.hero h1{font-size:clamp(38px,5.4vw,62px); line-height:1.1; margin:20px 0 14px; letter-spacing:-2px; font-weight:800}
+.hero h1 .grad{background:linear-gradient(100deg,#b7d0ff,#6fa6ff 42%,#4fe0c9); -webkit-background-clip:text; background-clip:text; color:transparent}
+.hero .lede{font-size:17px; color:#c6d4e8; max-width:900px; line-height:1.85}
+.hero .lede b{color:#fff}
+.tagline{display:flex; flex-wrap:wrap; gap:8px; margin:22px 0 8px}
+.pill{font-size:12px; color:#bfd2ee; border:1px solid var(--line2); background:rgba(18,33,57,.7);
+  padding:5px 11px; border-radius:999px; white-space:nowrap}
+.kpis{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-top:28px}
+.kpi{background:linear-gradient(180deg,var(--panel2),var(--panel)); border:1px solid var(--line);
+  border-radius:var(--radius); padding:16px 16px 14px; position:relative; overflow:hidden}
+.kpi::after{content:""; position:absolute; inset:0 auto 0 0; width:3px; background:linear-gradient(180deg,var(--blue),transparent)}
+.kpi .v{font-size:27px; font-weight:800; letter-spacing:-.8px; line-height:1.15}
+.kpi .v small{font-size:13px; font-weight:500; color:var(--muted); letter-spacing:0}
+.kpi .k{font-size:11.5px; color:var(--dim); letter-spacing:.6px; margin-top:4px}
+
+.grid{display:grid; gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.card{background:linear-gradient(180deg,rgba(18,33,57,.92),rgba(14,26,44,.92));
+  border:1px solid var(--line); border-radius:var(--radius); padding:18px 18px 16px; position:relative}
+.card h4{margin:0 0 6px; font-size:15px; color:#fff; display:flex; align-items:center; gap:8px}
+.card p{font-size:13.4px; color:var(--muted); margin:6px 0}
+.card ul{font-size:13.4px; color:var(--muted)}
+.icon{min-width:26px;height:26px;padding:0 7px;width:auto;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;
+  font-size:11px;letter-spacing:.2px;white-space:nowrap;flex:none;
+  background:rgba(79,140,255,.15); color:#9cc0ff; border:1px solid rgba(79,140,255,.28)}
+.icon.red{background:rgba(242,85,90,.13); color:#ff9a9d; border-color:rgba(242,85,90,.3)}
+.icon.amber{background:rgba(245,165,36,.13); color:#ffca75; border-color:rgba(245,165,36,.3)}
+.icon.green{background:rgba(34,197,94,.13); color:#86e6a8; border-color:rgba(34,197,94,.3)}
+.icon.cyan{background:rgba(45,212,191,.13); color:#8de6dc; border-color:rgba(45,212,191,.3)}
+.icon.violet{background:rgba(167,139,250,.13); color:#c9b8ff; border-color:rgba(167,139,250,.3)}
+
+.callout{border-left:3px solid var(--blue); background:rgba(79,140,255,.07); border-radius:0 10px 10px 0;
+  padding:12px 16px; margin:16px 0; font-size:13.6px; color:#cddcf2}
+.callout.warn{border-left-color:var(--amber); background:rgba(245,165,36,.07); color:#f0dcb8}
+.callout.danger{border-left-color:var(--red); background:rgba(242,85,90,.07); color:#f6c9cb}
+.callout.ok{border-left-color:var(--green); background:rgba(34,197,94,.07); color:#c3ecd2}
+.callout b{color:#fff}
+
+pre{background:#060c16; border:1px solid var(--line); border-radius:10px; padding:14px 16px; overflow-x:auto;
+  font-size:12.3px; line-height:1.68; margin:12px 0; color:#c8d8ef; tab-size:2}
+pre .c{color:#5d7699}
+pre .k{color:#8ab4ff}
+pre .s{color:#7fd6b0}
+pre .n{color:#f5a524}
+pre .f{color:#c9b8ff}
+code{background:rgba(79,140,255,.1); border:1px solid rgba(79,140,255,.16); padding:1px 5px;
+  border-radius:4px; font-size:12.4px; color:#b9d3ff; white-space:nowrap}
+
+.tbl-wrap{overflow-x:auto; border:1px solid var(--line); border-radius:12px; margin:14px 0}
+table{width:100%; border-collapse:collapse; font-size:13px; min-width:620px}
+thead th{background:rgba(79,140,255,.09); color:#cfe0f9; text-align:left; font-weight:600;
+  padding:10px 12px; border-bottom:1px solid var(--line2); white-space:nowrap; font-size:12.5px}
+tbody td{padding:9px 12px; border-bottom:1px solid rgba(29,47,74,.7); color:#c5d3e6; vertical-align:top}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:rgba(79,140,255,.045)}
+td code{font-size:11.8px; white-space:normal}
+.th-n{text-align:right; white-space:nowrap}
+
+.b{display:inline-block; font-size:11px; padding:1px 7px; border-radius:5px; border:1px solid; line-height:1.6; white-space:nowrap}
+.b.crit{color:#ff9a9d; border-color:rgba(242,85,90,.4); background:rgba(242,85,90,.12)}
+.b.high{color:#ffca75; border-color:rgba(245,165,36,.4); background:rgba(245,165,36,.12)}
+.b.med{color:#9cc0ff; border-color:rgba(79,140,255,.4); background:rgba(79,140,255,.12)}
+.b.ok{color:#86e6a8; border-color:rgba(34,197,94,.4); background:rgba(34,197,94,.12)}
+.b.dim{color:var(--muted); border-color:var(--line2); background:rgba(18,33,57,.6)}
+.b.vio{color:#c9b8ff; border-color:rgba(167,139,250,.4); background:rgba(167,139,250,.12)}
+
+/* 架构分层 */
+.arch{display:grid; gap:9px; margin:20px 0 8px}
+.arch-band{display:grid; grid-template-columns:150px 1fr; gap:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:linear-gradient(180deg,var(--panel2),var(--panel))}
+.arch-label{display:flex; flex-direction:column; justify-content:center; padding:13px 14px; border-right:1px solid var(--line);
+  background:rgba(79,140,255,.06)}
+.arch-label b{font-size:13.5px; color:#fff}
+.arch-label span{font-size:10.5px; color:var(--dim); margin-top:2px}
+.arch-chips{display:flex; flex-wrap:wrap; gap:7px; padding:12px 14px; align-items:center}
+.chip{font-size:11.5px; color:#cfe0f9; border:1px solid var(--line2); background:rgba(18,33,57,.7);
+  padding:4px 10px; border-radius:8px; white-space:nowrap}
+.chip.blue{border-color:rgba(79,140,255,.35); background:rgba(79,140,255,.08)}
+.chip.cyan{border-color:rgba(45,212,191,.35); background:rgba(45,212,191,.08)}
+.chip.violet{border-color:rgba(167,139,250,.35); background:rgba(167,139,250,.08)}
+.chip.amber{border-color:rgba(245,165,36,.35); background:rgba(245,165,36,.08)}
+.chip.green{border-color:rgba(34,197,94,.35); background:rgba(34,197,94,.08)}
+.arch-arrow{text-align:center; color:var(--line2); font-size:18px; line-height:.6; margin:-3px 0}
+
+/* 流程步骤 */
+.flow{display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin:20px 0 8px}
+.step{position:relative; background:linear-gradient(180deg,var(--panel2),var(--panel)); border:1px solid var(--line);
+  border-radius:12px; padding:14px 12px 12px; min-height:132px}
+.step:not(:last-child)::after{content:"›"; position:absolute; right:-11px; top:50%; transform:translateY(-50%);
+  color:var(--line2); font-size:24px; z-index:2}
+.step .s-no{font-size:10px; letter-spacing:1.4px; color:var(--dim); margin-bottom:5px}
+.step .s-name{font-weight:700; font-size:14px; margin:4px 0 2px; color:#fff}
+.step .s-agent{font-family:"SFMono-Regular",Menlo,monospace; font-size:10.5px; color:var(--cyan); margin-bottom:6px}
+.step .s-desc{font-size:11.6px; color:var(--muted); line-height:1.55}
+@media(max-width:920px){.flow{grid-template-columns:1fr 1fr}.step:not(:last-child)::after{display:none}}
+
+/* 智能体卡片 */
+.agent-grid{display:grid; gap:14px; margin:14px 0}
+.agent{display:grid; grid-template-columns:64px 1fr; gap:0; border:1px solid var(--line); border-radius:14px; overflow:hidden;
+  background:linear-gradient(180deg,rgba(18,33,57,.92),rgba(14,26,44,.92))}
+.agent-role{display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:8px; padding:16px 8px;
+  background:rgba(79,140,255,.06); border-right:1px solid var(--line)}
+.agent-role .dot{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:800;font-size:14px;
+  background:rgba(79,140,255,.16); color:#9cc0ff; border:1px solid rgba(79,140,255,.3)}
+.agent-role .role-name{writing-mode:vertical-rl; font-size:10px; letter-spacing:2px; color:var(--dim)}
+.agent-body{padding:15px 18px 15px}
+.agent-body h4{margin:0 0 4px; font-size:15.5px; color:#fff}
+.agent-body .agent-tag{font-family:"SFMono-Regular",Menlo,monospace; font-size:11px; color:var(--cyan)}
+.agent-io{display:grid; grid-template-columns:1fr 1fr; gap:8px 16px; margin-top:8px; font-size:12.6px}
+.agent-io div{color:var(--muted)}
+.agent-io b{color:#cfe0f9; font-weight:600}
+@media(max-width:640px){.agent-io{grid-template-columns:1fr}}
+
+/* 时间线 */
+.timeline{position:relative; margin:22px 0 6px; padding-left:26px}
+.timeline::before{content:""; position:absolute; left:7px; top:6px; bottom:6px; width:2px;
+  background:linear-gradient(180deg,var(--blue),rgba(45,212,191,.5),transparent)}
+.tl-item{position:relative; margin-bottom:20px}
+.tl-item::before{content:""; position:absolute; left:-24px; top:6px; width:10px; height:10px; border-radius:50%;
+  background:var(--bg); border:2px solid var(--blue); box-shadow:0 0 0 3px rgba(79,140,255,.12)}
+.tl-item h4{margin:0 0 3px; font-size:14.5px; color:#fff}
+.tl-item .when{font-family:"SFMono-Regular",Menlo,monospace; font-size:11px; color:var(--cyan); margin-bottom:6px}
+.tl-item p{font-size:13.3px; color:var(--muted); margin:4px 0}
+
+/* 截图 */
+.shot{margin:20px 0 28px; border:1px solid var(--line); border-radius:14px; overflow:hidden;
+  background:var(--panel); box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.shot img{display:block; width:100%; height:auto; border-bottom:1px solid var(--line)}
+.shot .cap{padding:13px 18px 15px}
+.shot .cap b{font-size:14.5px; color:#fff; display:block; margin-bottom:3px}
+.shot .cap span{font-size:12.8px; color:var(--muted); line-height:1.7}
+.shot .bar{display:flex; gap:6px; padding:9px 12px; border-bottom:1px solid var(--line); background:rgba(6,12,22,.6); align-items:center}
+.shot .bar i{width:9px;height:9px;border-radius:50%;background:#2a3b54; display:block}
+.shot .bar i:first-child{background:#5b2a32}.shot .bar i:nth-child(2){background:#5b4a24}.shot .bar i:nth-child(3){background:#1f4a35}
+.shot .bar em{font-style:normal; font-size:11px; color:var(--dim); margin-left:8px; letter-spacing:.6px}
+
+.split{display:grid; grid-template-columns:1fr 1fr; gap:18px}
+@media(max-width:900px){.split{grid-template-columns:1fr}}
+.kv{display:grid; grid-template-columns:96px 1fr; gap:6px 12px; font-size:13px; margin:8px 0}
+.kv dt{color:var(--dim); font-size:12px}
+.kv dd{margin:0; color:#c9d7ea}
+
+.formula{font-family:"SFMono-Regular",Menlo,monospace; font-size:13px; color:#cfe0f9;
+  background:rgba(6,12,22,.6); border:1px dashed var(--line2); border-radius:10px; padding:12px 16px; margin:12px 0; line-height:1.9}
+.formula b{color:var(--cyan)}
+
+footer{margin-left:var(--sidebar); padding:36px clamp(20px,4vw,64px) 60px; border-top:1px solid var(--line);
+  color:var(--dim); font-size:12.5px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px}
+#top{position:fixed; right:22px; bottom:22px; width:38px; height:38px; border-radius:50%;
+  border:1px solid var(--line2); background:rgba(14,26,44,.92); color:#cfe0f9; display:grid; place-items:center;
+  cursor:pointer; opacity:0; pointer-events:none; transition:.2s; z-index:70; font-size:15px}
+#top.show{opacity:1; pointer-events:auto}
+
+@media(max-width:980px){
+  .sidebar{display:none}
+  main,footer{margin-left:0}
+  .sec-num{font-size:40px}
+  .hero{padding-top:44px}
+  .arch-band{grid-template-columns:1fr}
+  .arch-label{border-right:none; border-bottom:1px solid var(--line); flex-direction:row; gap:8px; align-items:baseline}
+}
+@media print{
+  @page{size:A4; margin:14mm}
+  body{background:#fff; color:#111}
+  .sidebar,#progress,#top{display:none}
+  main,footer{margin:0; padding:0; max-width:none}
+  section{padding:18px 0}
+  .card,.shot,pre,.tbl-wrap,.kpi,.agent,.arch-band{page-break-inside:avoid}
+  .hero{padding:0 0 12px}
+  .hero h1,.sec-title,h3,h4,.card h4,.kpi .v,.brand-name,.tl-item h4,.shot .cap b,.agent-body h4{color:#0b1220!important}
+  .hero h1 .grad{-webkit-text-fill-color:#1d4ed8!important; color:#1d4ed8!important; background:none!important}
+  .sec-num{-webkit-text-fill-color:#c3d5ee!important; color:#c3d5ee!important}
+  p,li,td,.card p,.card ul,.lede,.sec-desc,.shot .cap span,dd,.agent-io div{color:#26303d!important}
+  .muted,.dim,.small{color:#4a5768!important}
+  .card,.kpi,.shot,.tbl-wrap,.agent,.arch-band{background:#fff!important; border-color:#d5dde8!important; box-shadow:none!important}
+  .callout{background:#f7fafc!important; color:#26303d!important; border-left-color:#2563eb}
+  pre,pre *{background:#0f172a!important; color:#e2e8f0!important; border-color:#0f172a!important}
+  pre .c{color:#93a9c6!important}
+  thead th{background:#eef4fe!important; color:#1e3a5f!important}
+  tbody td{color:#26303d!important}
+  .pill,.chip,.b{color:#33445c!important; border-color:#cbd8ea!important; background:#f3f7fd!important}
+  .card h4,.card h4 *,.callout b,.lede b,strong,b,.shot .cap b,.tl-item h4,.kpi .v,.agent-body h4{color:#0b1220!important}
+  h3::before{background:#2563eb}
+  .flow{grid-template-columns:repeat(5,1fr)}
+  a{color:#1d4ed8!important}
+}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="brand-mark">AS</div>
+    <div>
+      <div class="brand-name">AutoSec-Agent</div>
+      <div class="brand-sub">Core Mechanics</div>
+    </div>
+  </div>
+  <div class="nav-label">目录</div>
+  <nav class="nav" id="nav">
+    <a href="#s0"><span class="n">00</span>总览：五段式评估</a>
+    <a href="#s1"><span class="n">01</span>五个智能体</a>
+    <a href="#s2"><span class="n">02</span>LangGraph 编排</a>
+    <a href="#s3"><span class="n">03</span>数据如何存储</a>
+    <a href="#s4"><span class="n">04</span>沙箱设计与运行</a>
+    <a href="#s5"><span class="n">05</span>运行环境配置</a>
+    <a href="#s6"><span class="n">06</span>页面截图</a>
+    <a href="#s7"><span class="n">07</span>总结与边界</a>
+  </nav>
+  <div class="side-foot">
+    技术分享 · 2026-12<br/>
+    范围：智能体 / 编排 / 数据 / 沙箱 / 配置<br/>
+    <code>docs/技术分享-AutoSec-Agent.html</code>
+  </div>
+</aside>
+
+<main>
+<!-- ============ HERO ============ -->
+<section id="hero" class="hero">
+  <div class="eyebrow"><i></i>Core Mechanics · 五个核心问题</div>
+  <h1>五个智能体，<span class="grad">一张状态图</span><br/>一套可隔离的执行环境</h1>
+  <p class="lede">
+    这份分享只回答五个问题：<b>智能体各自负责什么</b>、<b>LangGraph 如何把它们串起来</b>、
+    <b>数据到底存在哪</b>、<b>沙箱怎么隔离与运行</b>、<b>运行环境要配哪些开关</b>。
+    最后用四张真实页面截图，把设计落到可观察的界面上。
+  </p>
+  <div class="tagline">
+    <span class="pill">Recon → Audit → PoC → Exploit → Report</span>
+    <span class="pill">LangGraph StateGraph</span>
+    <span class="pill">PostgreSQL / SQLite 单库</span>
+    <span class="pill">Docker / 远程 SSH / 本地</span>
+    <span class="pill">SSE 实时日志</span>
+    <span class="pill">从静态到动态的完整证据链</span>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="v">5</div><div class="k">个职责单一的智能体</div></div>
+    <div class="kpi"><div class="v">5</div><div class="k">节点线性状态图</div></div>
+    <div class="kpi"><div class="v">8</div><div class="k">张表承载事实</div></div>
+    <div class="kpi"><div class="v">3</div><div class="k">种沙箱后端</div></div>
+    <div class="kpi"><div class="v">6<small> 维</small></div><div class="k">沙箱隔离</div></div>
+  </div>
+  <div class="callout" style="margin-top:26px">
+    <b>一句话主线</b>：智能体负责“把事做对”，LangGraph 负责“按什么顺序做”，数据库负责“记住做过什么”，
+    沙箱负责“在可控边界内做”，环境配置负责“用什么形态跑”。五者各司其职，又通过 <code>task_id</code> 与状态字段咬合。
+  </div>
+</section>
+
+<!-- ============ 00 总览 ============ -->
+<section id="s0">
+  <div class="sec-head">
+    <div class="sec-num">00</div>
+    <div>
+      <h2 class="sec-title">总览：一次评估的五段式链路</h2>
+      <p class="sec-desc">从 API 接单到报告归档，整条链路只有一种主数据流：状态推进 → 智能体执行 → 事实落库。</p>
+    </div>
+  </div>
+
+  <div class="arch">
+    <div class="arch-band">
+      <div class="arch-label"><b>① 接入 / API</b><span>FastAPI · JWT · RBAC</span></div>
+      <div class="arch-chips">
+        <span class="chip blue">Vue 3 前端</span>
+        <span class="chip blue">POST /projects</span>
+        <span class="chip blue">安全解压 / Git Clone</span>
+        <span class="chip blue">SSE 日志流</span>
+        <span class="chip blue">报告导出 PDF / HTML / MD</span>
+      </div>
+    </div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-band">
+      <div class="arch-label"><b>② 任务投递</b><span>local / celery</span></div>
+      <div class="arch-chips">
+        <span class="chip cyan">asyncio.create_task（local）</span>
+        <span class="chip cyan">Celery + Redis（celery）</span>
+        <span class="chip cyan">Semaphore 并发上限</span>
+        <span class="chip cyan">_running 去重</span>
+      </div>
+    </div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-band">
+      <div class="arch-label"><b>③ LangGraph 编排</b><span>StateGraph · 5 节点</span></div>
+      <div class="arch-chips">
+        <span class="chip violet">recon</span><span class="chip violet">code_audit</span><span class="chip violet">poc_verify</span>
+        <span class="chip violet">exploit_chain</span><span class="chip violet">report_gen</span>
+        <span class="chip">END</span>
+      </div>
+    </div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-band">
+      <div class="arch-label"><b>④ 五个智能体</b><span>职责单一 · 可独立调试</span></div>
+      <div class="arch-chips">
+        <span class="chip amber">ReconAgent</span><span class="chip amber">CodeAuditAgent</span><span class="chip amber">PoCVerifyAgent</span>
+        <span class="chip amber">ExploitPatchAgent</span><span class="chip amber">ReportAgent</span>
+      </div>
+    </div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-band">
+      <div class="arch-label"><b>⑤ 数据 + 执行</b><span>事实源 / 隔离运行时</span></div>
+      <div class="arch-chips">
+        <span class="chip green">PostgreSQL / SQLite</span>
+        <span class="chip green">Redis（broker / 唤醒 / 租约）</span>
+        <span class="chip green">Docker 沙箱</span>
+        <span class="chip green">命名卷 + 只读源码挂载</span>
+        <span class="chip green">task_logs → SSE</span>
+      </div>
+    </div>
+  </div>
+
+  <h3>0.1 链路关键点</h3>
+  <div class="grid g3">
+    <div class="card">
+      <h4><span class="icon">1</span>入口只做三件事</h4>
+      <p>校验源码包（Zip Slip / 体积 / 文件数）、识别技术栈、写 <code>projects</code> + <code>assessment_tasks</code>，然后投递任务。不在 API 进程里跑扫描。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon cyan">2</span>编排只做“下一步”</h4>
+      <p>LangGraph 决定顺序，每个节点进入时先写 <code>current_stage</code> 与 <code>status=running</code>，再执行业务；外部随时能看到跑到哪。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon violet">3</span>智能体只做“一段”</h4>
+      <p>侦察、审计、验证、链/补丁、报告各自产出可序列化结果；失败只影响当前段，不推翻已提交的成果。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon green">4</span>事实只落一个库</h4>
+      <p>项目、任务、漏洞、链、日志、归档都在同一个库；Redis 只放可丢的 broker / 唤醒 / 租约。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon amber">5</span>执行只在沙箱</h4>
+      <p>“跑别人的代码”这件事，统一交给 SandboxSession：起服务、发探针、收证据，任务 = 容器 = 命名卷。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon red">6</span>失败不阻塞报告</h4>
+      <p>靶场起不来时，候选漏洞降级为 Unverified，报告继续生成；动态验证只提升置信度，不阻断交付。</p>
+    </div>
+  </div>
+
+  <div class="callout warn">
+    <b>阅读顺序建议</b>：先看 01 智能体（谁做什么），再看 02 编排（怎么串），
+    然后 03 数据（记在哪）、04 沙箱（在哪跑）、05 配置（怎么起），最后 06 用截图对照。
+  </div>
+</section>
+
+<!-- ============ 01 智能体 ============ -->
+<section id="s1">
+  <div class="sec-head">
+    <div class="sec-num">01</div>
+    <div>
+      <h2 class="sec-title">五个智能体：各管一段，边界清晰</h2>
+      <p class="sec-desc">不是一个大 Agent 包办全部，而是五个职责单一的 Agent。每个 Agent 的输入、输出都可序列化，都能单独跑、单独测。</p>
+    </div>
+  </div>
+
+  <h3>1.1 一张表看懂五个角色</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:170px">智能体</th><th>输入</th><th>核心能力</th><th>输出 / 落库</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>ReconAgent</b><br/><span class="small dim">环境侦察</span></td>
+          <td>源码目录、<code>LLMClient</code></td>
+          <td>技术栈、路由、测试账号、启动命令与端口推断</td>
+          <td><code>ReconResult</code>；<code>projects.tech_stack</code>、<code>state.recon</code></td>
+        </tr>
+        <tr>
+          <td><b>CodeAuditAgent</b><br/><span class="small dim">静态审计</span></td>
+          <td>源码目录、LLM、可选 Semgrep</td>
+          <td>内置规则 + 污点追踪 + 可选 Semgrep + LLM 复核</td>
+          <td><code>Candidate[]</code>；<code>vulnerabilities</code>（Unverified）</td>
+        </tr>
+        <tr>
+          <td><b>PoCVerifyAgent</b><br/><span class="small dim">动态验证</span></td>
+          <td>沙箱会话、Recon 结果、候选漏洞</td>
+          <td>拉起靶场、登录测试账号、发送无害探针、采集证据</td>
+          <td><code>VerifyOutcome</code>；<code>verify_status</code>、<code>poc_evidence</code></td>
+        </tr>
+        <tr>
+          <td><b>ExploitPatchAgent</b><br/><span class="small dim">链与补丁</span></td>
+          <td>已验证漏洞集合</td>
+          <td>按权限跃迁组装攻击 DAG；模板化生成 Unified Diff 补丁</td>
+          <td><code>attack_chains</code>、<code>patch_diff</code>、<code>archives(patch)</code></td>
+        </tr>
+        <tr>
+          <td><b>ReportAgent</b><br/><span class="small dim">报告汇编</span></td>
+          <td>任务、项目、漏洞、链、Agent 摘要</td>
+          <td>安全评分、风险等级、Markdown / JSON 报告</td>
+          <td><code>security_score</code>、<code>risk_level</code>、<code>archives(report)</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout ok">
+    <b>为什么拆成五个 Agent</b>：一个 ReAct 循环跑五个阶段，失败时分不清是“没找到”“没验证”还是“没写报告”。
+    拆成节点后，每一步都有明确边界、独立耗时、可序列化产物；既能顺序调试，也能被 LangGraph 串成状态机。
+  </div>
+
+  <h3>1.2 ReconAgent：先把“怎么跑”搞清楚</h3>
+  <div class="split">
+    <div>
+      <p>侦察是整个动态验证的前置。它不执行目标代码，只做静态推断，回答四个问题：</p>
+      <ul class="small">
+        <li><b>是什么技术栈</b>：语言 / 框架 / 构建工具 / 数据库；</li>
+        <li><b>有哪些入口</b>：JS、Java、Python、Go 的路由正则提取，去重后形成 <code>routes</code>；</li>
+        <li><b>怎么登录</b>：从种子脚本 / 初始化 SQL 中提取测试账号，定位登录接口与鉴权方式；</li>
+        <li><b>怎么启动</b>：按语言推断 <code>start_cmd</code>、<code>app_port</code>、<code>install_cmd</code>、<code>needs_install</code>。</li>
+      </ul>
+      <p class="small muted">同步扫描通过 <code>asyncio.to_thread</code> 丢线程池，避免阻塞事件循环；结果回填 <code>projects.tech_stack</code>，供后续节点与报告使用。</p>
+    </div>
+    <div>
+<pre><span class="c"># 侦察结果契约（节选）</span>
+<span class="k">@dataclass</span>
+<span class="k">class</span> <span class="f">ReconResult</span>:
+    tech_stack: dict        <span class="c"># 语言/框架/构建工具/DB</span>
+    start_cmd: str          <span class="c"># 如 npm start / uvicorn</span>
+    app_port: int           <span class="c"># 3000 / 8000 / 8080</span>
+    install_cmd: str        <span class="c"># npm install / pip install</span>
+    needs_install: bool
+    database: str
+    routes: list[dict]      <span class="c"># method/path/file/line</span>
+    auth: dict              <span class="c"># 登录接口 + 测试账号</span>
+    tree: list[str]
+    notes: list[str]</pre>
+    </div>
+  </div>
+
+  <h3>1.3 CodeAuditAgent：静态找“外部输入 → 危险操作”</h3>
+  <div class="split">
+    <div>
+      <p>双引擎协同：内置规则 / 污点引擎负责可解释的数据流，Semgrep 负责补充粗筛；LLM 只复核高价值类别（SQLi / RCE / IDOR / Deserialization），最多 8 条，避免 token 失控。</p>
+      <ul class="small">
+        <li>覆盖 7 类：SQLi、RCE、IDOR、FileUpload、Deserialization、SecretLeak、PathTraversal；</li>
+        <li>污点节点分四类：<code>SOURCE</code> / <code>PROPAGATOR</code> / <code>SANITIZER_CHECK</code> / <code>SINK</code>；</li>
+        <li>两遍传播 + 净化截断，支持 <code>a = req.query.x; b = a; db.query(b)</code> 链式赋值；</li>
+        <li>LLM 判定不可利用时降级，并把原因写回 <code>explanation</code>；</li>
+        <li>单任务候选上限 120 条，编号 <code>VULN-YYYY-001</code>，先落库再验证。</li>
+      </ul>
+    </div>
+    <div>
+<pre><span class="c"># 污点轨迹：每个节点都可定位、可解释</span>
+{
+  <span class="s">"step"</span>: 1,
+  <span class="s">"node_type"</span>: <span class="s">"SOURCE"</span>,
+  <span class="s">"file_path"</span>: <span class="s">"server.js"</span>,
+  <span class="s">"line_number"</span>: 146,
+  <span class="s">"variable_name"</span>: <span class="s">"name"</span>,
+  <span class="s">"code_snippet"</span>: <span class="s">"const name = req.query.name"</span>,
+  <span class="s">"explanation"</span>: <span class="s">"外部不可信输入"</span>
+}</pre>
+    </div>
+  </div>
+
+  <h3>1.4 PoCVerifyAgent：用真实响应决定“是不是真的”</h3>
+  <p>静态审计只给候选，动态验证才给结论。它先把只读源码复制到可写运行目录，再拉起目标服务、登录测试账号、逐条发送<b>无害探针</b>，用响应特征决定 <code>Verified</code> 还是降级。</p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:130px">类别</th><th>探针</th><th>命中条件</th></tr></thead>
+      <tbody>
+        <tr><td><code>SQLi</code></td><td><code>' OR '1'='1</code>、<code>UNION SELECT version()</code></td><td>响应出现 admin / 版本号，或数据量显著变化</td></tr>
+        <tr><td><code>IDOR</code></td><td>用 alice 凭证请求 bob 的 <code>/users/:id/profile</code></td><td>200 且返回 phone / idcard 等敏感字段，且与本人响应不同</td></tr>
+        <tr><td><code>RCE</code></td><td><code>echo AUTOSEC_VERIFY_&lt;token&gt;</code></td><td>响应回显随机 Token</td></tr>
+        <tr><td><code>FileUpload</code></td><td>上传 <code>AUTOSEC_VERIFY_&lt;token&gt;.txt</code></td><td>上传成功（200/201）或响应含 Token</td></tr>
+        <tr><td><code>PathTraversal</code></td><td><code>../../../../etc/hostname</code></td><td>读取到容器文件</td></tr>
+        <tr><td><code>SecretLeak</code></td><td>静态特征 + 熵校验</td><td>无需网络探针，静态确认</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="split">
+    <div>
+      <h4>运行时的六步</h4>
+      <ol class="small">
+        <li><code>prepare_runtime()</code>：<code>/workspace</code> → <code>/data/&lt;task&gt;/app_run</code>；</li>
+        <li><code>needs_install</code> 为真时执行依赖安装（本地模式）；</li>
+        <li>选择空闲端口（默认沿用 Recon 推断端口）；</li>
+        <li><code>setsid sh -lc &lt;start_cmd&gt;</code> 后台启动，日志写 <code>logs/app-&lt;port&gt;.log</code>；</li>
+        <li>轮询端口 60 秒，失败读最后 4 KB 日志；</li>
+        <li>登录测试账号，获取 Token / Cookie 与受害者 ID。</li>
+      </ol>
+    </div>
+    <div>
+      <h4>结果与降级</h4>
+      <ul class="small">
+        <li><b>Verified</b>：写 <code>poc_evidence</code>（raw request / response、命中特征、耗时、状态码）；</li>
+        <li><b>Unverified</b>：严重度降一级，CVSS −2（下限 3.0），避免误报干扰优先级；</li>
+        <li><b>SecretLeak</b>：静态可确认，无需网络探针；</li>
+        <li><b>Deserialization</b>：需 gadget 链，保持疑似，不自动验证；</li>
+        <li>靶场起不来时，全部候选保持 Unverified，报告继续生成。</li>
+      </ul>
+      <p class="small dim">安全红线：只读探测、不写系统文件、不删数据、不连公网、不持久化；每个探针 20–45s 超时。</p>
+    </div>
+  </div>
+
+  <h3>1.5 ExploitPatchAgent：把“已验证漏洞”串成攻击路径，并给出补丁</h3>
+  <div class="split">
+    <div>
+      <p>权限模型固定四级：<code>unauthenticated(0) → user(1) → admin(2) → root(3)</code>。链组装优先命中两条显式规则，否则按前置权限排序做通用兜底：</p>
+      <ul class="small">
+        <li><b>规则 A</b>：硬编码 JWT 密钥 → 伪造令牌 → 平行越权（IDOR）；</li>
+        <li><b>规则 B</b>：SQL 注入 → 后台接管 → 文件上传 / RCE；</li>
+        <li><b>规则 C</b>：已验证漏洞 ≥ 2 且未命中 A/B 时，按权限跃迁串成 DAG。</li>
+      </ul>
+      <p>每个 DAG 节点带 <code>vuln_id</code>、<code>step_order</code>、<code>privilege_level</code>、<code>description</code>，前端 Vue Flow 直接渲染，点击联动漏洞详情。</p>
+    </div>
+    <div>
+<pre><span class="c"># 攻击链数据契约（节选）</span>
+{
+  <span class="s">"chain_name"</span>: <span class="s">"硬编码密钥 → 令牌伪造 → 平行越权数据泄露"</span>,
+  <span class="s">"dag_nodes"</span>: [
+    {<span class="s">"id"</span>: <span class="s">"node-secret"</span>, <span class="s">"step_order"</span>: 1,
+     <span class="s">"privilege_level"</span>: <span class="s">"unauthenticated"</span>},
+    {<span class="s">"id"</span>: <span class="s">"node-forge"</span>,  <span class="s">"step_order"</span>: 2,
+     <span class="s">"privilege_level"</span>: <span class="s">"admin"</span>},
+    {<span class="s">"id"</span>: <span class="s">"node-idor"</span>,   <span class="s">"step_order"</span>: 3,
+     <span class="s">"privilege_level"</span>: <span class="s">"user"</span>}
+  ],
+  <span class="s">"dag_edges"</span>: [
+    {<span class="s">"source"</span>: <span class="s">"node-secret"</span>, <span class="s">"target"</span>: <span class="s">"node-forge"</span>,
+     <span class="s">"condition_label"</span>: <span class="s">"密钥可用于签发合法令牌"</span>}
+  ]
+}</pre>
+    </div>
+  </div>
+  <p><b>补丁生成</b>：读取源码上下文 → 按类别选模板 → 生成修复后文件 → <code>difflib.unified_diff</code> → 在原始源码目录执行 <code>git apply --check -p1 --unsafe-paths</code>。通过则写 <code>patch_diff</code> 并归档 <code>&lt;project&gt;-patches.diff</code>；失败仍保留 Diff 与建议，注明原因。</p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:150px">类别</th><th>修复策略</th></tr></thead>
+      <tbody>
+        <tr><td><code>IDOR</code></td><td>插入归属校验：<code>req.user.id !== req.params.userId</code> → 403</td></tr>
+        <tr><td><code>SQLi</code></td><td>MyBatis <code>${}</code> → <code>#{}</code>；其他插入白名单 / 类型校验</td></tr>
+        <tr><td><code>SecretLeak</code></td><td>字面量替换为 <code>process.env.*</code> / <code>System.getenv</code> / <code>os.environ</code></td></tr>
+        <tr><td><code>RCE</code></td><td>命令参数白名单，拒绝 <code>; | &amp; $</code> 等 shell 元字符</td></tr>
+        <tr><td><code>FileUpload</code></td><td>扩展名白名单，拒绝可执行后缀</td></tr>
+        <tr><td><code>PathTraversal</code></td><td>拒绝 <code>..</code> 与 <code>/</code>，或 <code>basename</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>1.6 ReportAgent：把事实汇成可交付的报告</h3>
+  <div class="split">
+    <div>
+      <p>评分是纯函数，便于测试与重建：基准 100 分，按漏洞扣分；未验证项扣半分。风险等级优先看“已验证”的最高严重度。</p>
+      <div class="formula">
+        扣分：<b>critical −25 / high −15 / medium −8 / low 0</b><br/>
+        <code>Unverified</code> 扣分折半<br/>
+        <code>score = max(0, round(100 − Σ扣分))</code>
+      </div>
+      <ul class="small">
+        <li>结构化 JSON 供前端 / 系统集成；</li>
+        <li>Markdown 固定七章：概况、评分大盘、已验证清单、未验证隐患、攻击路径、整改建议、LLM 摘要；</li>
+        <li>每次完成写两份归档：<code>&lt;project&gt;-report.md</code> 与 <code>-report.json</code>；</li>
+        <li>终态与评分同一次提交，避免“有报告没分数”。</li>
+      </ul>
+    </div>
+    <div>
+<pre><span class="c"># 评分与风险（services/agents/report.py）</span>
+SEVERITY_DEDUCTION = {
+    <span class="s">"critical"</span>: 25, <span class="s">"high"</span>: 15,
+    <span class="s">"medium"</span>: 8,  <span class="s">"low"</span>: 0,
+}
+
+<span class="k">def</span> <span class="f">compute_score</span>(vulns):
+    score = 100.0
+    <span class="k">for</span> vuln <span class="k">in</span> vulns:
+        d = SEVERITY_DEDUCTION[vuln[<span class="s">"severity"</span>]]
+        <span class="k">if</span> vuln[<span class="s">"verify_status"</span>] != <span class="s">"Verified"</span>:
+            d *= 0.5
+        score -= d
+    <span class="k">return</span> max(0, round(score))</pre>
+    </div>
+  </div>
+
+  <div class="callout">
+    <b>智能体的共同契约</b>：输入只依赖 <code>task_id</code> 与数据库中的事实；输出只返回可序列化增量；
+    每个 Agent 都能单独跑、单独测、单独观察耗时。这正是 LangGraph 能把它们串起来的前提。
+  </div>
+</section>
+
+<!-- ============ 02 LangGraph 编排 ============ -->
+<section id="s2">
+  <div class="sec-head">
+    <div class="sec-num">02</div>
+    <div>
+      <h2 class="sec-title">LangGraph 如何编排：五节点状态机</h2>
+      <p class="sec-desc">五个节点、一张线性图、一份可序列化状态。编排层只回答一个问题：下一步跑什么。</p>
+    </div>
+  </div>
+
+  <h3>2.1 图的形状：固定五节点，线性无环</h3>
+  <div class="flow">
+    <div class="step">
+      <div class="s-no">ENTRY</div>
+      <div class="s-name">环境侦察</div>
+      <div class="s-agent">recon</div>
+      <div class="s-desc">写 tech_stack / start_cmd / 路由与账号，回填 project_id 与 sandbox_seq</div>
+    </div>
+    <div class="step">
+      <div class="s-no">NODE 2</div>
+      <div class="s-name">静态审计</div>
+      <div class="s-agent">code_audit</div>
+      <div class="s-desc">产出候选漏洞并落库，供后一节点按编号还原</div>
+    </div>
+    <div class="step">
+      <div class="s-no">NODE 3</div>
+      <div class="s-name">动态验证</div>
+      <div class="s-agent">poc_verify</div>
+      <div class="s-desc">读 recon 与候选；结果逐条 commit，不依赖内存</div>
+    </div>
+    <div class="step">
+      <div class="s-no">NODE 4</div>
+      <div class="s-name">链与补丁</div>
+      <div class="s-agent">exploit_chain</div>
+      <div class="s-desc">只取已验证漏洞组装 DAG；补丁筛选在节点内部完成</div>
+    </div>
+    <div class="step">
+      <div class="s-no">NODE 5 → END</div>
+      <div class="s-name">报告汇编</div>
+      <div class="s-agent">report_gen</div>
+      <div class="s-desc">汇总 agent_summary 与 token_usage，写评分与终态</div>
+    </div>
+  </div>
+
+  <div class="split" style="margin-top:12px">
+    <div class="card">
+      <h4><span class="icon green">✓</span>唯一的正常出口</h4>
+      <p>五条边固定：<code>recon → code_audit → poc_verify → exploit_chain → report_gen → END</code>。
+        没有条件边，也不存在“跳过某阶段”的路径 —— 阶段内部可以空转，但状态字段一定会被推进。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon red">✕</span>三个异常出口</h4>
+      <p><code>TaskAborted</code>（用户终止）→ <code>stopped</code>；<code>CancelledError</code>（进程取消）→ <code>stopped</code>；
+        未捕获异常 → <code>failed</code>。三者都只改终态，不回滚已 commit 的阶段成果。</p>
+    </div>
+  </div>
+
+  <h3>2.2 状态契约：10 个字段，全部可序列化</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:150px">字段</th><th style="width:100px">类型</th><th style="width:120px">谁写</th><th>谁读 / 用途</th></tr></thead>
+      <tbody>
+        <tr><td><code>task_id</code></td><td>str</td><td>入口</td><td>所有节点按它重新加载 task / project；同时是沙箱 conversation_id</td></tr>
+        <tr><td><code>project_id</code></td><td>str</td><td>recon</td><td>后续节点定位源码目录与项目元信息</td></tr>
+        <tr><td><code>sandbox_seq</code></td><td>int</td><td>recon</td><td>poc 阶段传给沙箱，作为整数 <code>user_id</code></td></tr>
+        <tr><td><code>stage</code></td><td>str</td><td>每个节点</td><td>当前阶段标识，便于日志与排障</td></tr>
+        <tr><td><code>recon</code></td><td>dict</td><td>recon</td><td>poc 用它启服务、登录；report 用它填技术栈</td></tr>
+        <tr><td><code>candidates</code></td><td>list[dict]</td><td>code_audit</td><td>poc 还原成 <code>Candidate</code> 对象再发探针</td></tr>
+        <tr><td><code>agent_summary</code></td><td>list[dict]</td><td>每个节点</td><td>追加 <code>{stage, agent, duration_ms, summary}</code>，报告直接渲染</td></tr>
+        <tr><td><code>token_usage</code></td><td>dict</td><td>每个节点</td><td>跨节点累加 prompt / completion tokens</td></tr>
+        <tr><td><code>error</code></td><td>str | None</td><td>预留</td><td>为条件边与失败重试保留的字段</td></tr>
+        <tr><td><code>completed</code></td><td>bool</td><td>report</td><td>标记图已跑完，供外层判断</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout danger">
+    <b>状态里绝对不能放的东西</b>：<code>DockerSandboxBackend</code>、数据库 Session、HTTP 客户端、容器对象。
+    容器会空闲停止、会被重建，Session 与事件循环绑定；把对象当身份，一旦序列化或跨进程恢复就必然失效。
+    <b>只放数据，不放句柄。</b>
+  </div>
+
+  <h3>2.3 节点契约：每个节点都长一个样</h3>
+  <div class="split">
+    <div>
+<pre><span class="k">async def</span> <span class="f">recon_node</span>(state: AssessmentState) -&gt; dict:
+    started = time.monotonic()
+    <span class="c"># ① 按 task_id 重新加载上下文（不信任内存）</span>
+    <span class="k">async with</span> SessionLocal() <span class="k">as</span> session:
+        task, project = <span class="k">await</span> _load_context(
+            session, state[<span class="s">"task_id"</span>]
+        )
+
+        <span class="c"># ② 节点入口检查终止标志（DB 状态 + Redis 标志位）</span>
+        <span class="k">if await</span> _abort_requested(session, task):
+            <span class="k">raise</span> TaskAborted()
+
+        <span class="c"># ③ 推进阶段并落库，同时发一条阶段日志</span>
+        emit = _make_emit(task.id, <span class="s">"recon"</span>, <span class="s">"ReconAgent"</span>)
+        <span class="k">await</span> _set_stage(
+            session, task, <span class="s">"recon"</span>, emit,
+            <span class="s">"阶段 1/5：环境侦察开始"</span>,
+        )
+
+        <span class="c"># ④ 业务：同步扫描丢线程池，避免阻塞事件循环</span>
+        recon = <span class="k">await</span> asyncio.to_thread(
+            run_recon, Path(project.workspace_path), LLMClient()
+        )
+        project.tech_stack = recon.tech_stack
+        <span class="k">await</span> session.commit()
+
+        <span class="c"># ⑤ 只返回增量字段，由 LangGraph 合并进 state</span>
+        <span class="k">return</span> {
+            <span class="s">"stage"</span>: <span class="s">"recon"</span>,
+            <span class="s">"project_id"</span>: str(project.id),
+            <span class="s">"sandbox_seq"</span>: task.sandbox_seq,
+            <span class="s">"recon"</span>: asdict(recon),
+            <span class="s">"agent_summary"</span>: _summary(
+                state, <span class="s">"recon"</span>, <span class="s">"ReconAgent"</span>, started, <span class="s">"..."</span>
+            ),
+        }</pre>
+    </div>
+    <div>
+      <h4>五步固定动作</h4>
+      <dl class="kv">
+        <dt>① 重载上下文</dt><dd>只信 <code>task_id</code>，从 DB 重新取 task / project</dd>
+        <dt>② 终止检查</dt><dd>DB <code>status=stopped</code> 或 Redis <code>task:abort:&lt;id&gt;</code></dd>
+        <dt>③ 先写阶段</dt><dd><code>_set_stage()</code> 写 <code>current_stage</code> + <code>status=running</code> 再提交</dd>
+        <dt>④ 执行业务</dt><dd>同步逻辑走 <code>asyncio.to_thread</code>，异步逻辑直接 await</dd>
+        <dt>⑤ 返回增量</dt><dd>只返回本节点新增 / 修改的字段，由 LangGraph 合并</dd>
+      </dl>
+      <p class="small muted">五个节点都遵循这五步。差别只在第 ④ 步的业务，以及第 ⑤ 步返回哪些字段。
+        这让「顺序编排」与「状态机编排」能复用同一套阶段实现，也让单节点可以独立调试。</p>
+    </div>
+  </div>
+
+  <h3>2.4 图怎么被跑起来</h3>
+  <div class="split">
+    <div>
+<pre><span class="k">def</span> <span class="f">build_graph</span>():
+    graph = StateGraph(AssessmentState)
+    graph.add_node(<span class="s">"recon"</span>, recon_node)
+    graph.add_node(<span class="s">"code_audit"</span>, audit_node)
+    graph.add_node(<span class="s">"poc_verify"</span>, poc_node)
+    graph.add_node(<span class="s">"exploit_chain"</span>, exploit_node)
+    graph.add_node(<span class="s">"report_gen"</span>, report_node)
+    graph.set_entry_point(<span class="s">"recon"</span>)
+    graph.add_edge(<span class="s">"recon"</span>, <span class="s">"code_audit"</span>)
+    graph.add_edge(<span class="s">"code_audit"</span>, <span class="s">"poc_verify"</span>)
+    graph.add_edge(<span class="s">"poc_verify"</span>, <span class="s">"exploit_chain"</span>)
+    graph.add_edge(<span class="s">"exploit_chain"</span>, <span class="s">"report_gen"</span>)
+    graph.add_edge(<span class="s">"report_gen"</span>, END)
+    <span class="k">return</span> graph.compile()
+
+<span class="c"># 调用：只传初始状态，其余由节点增量合并</span>
+<span class="k">await</span> build_graph().ainvoke({
+    <span class="s">"task_id"</span>: str(task_uuid),
+    <span class="s">"stage"</span>: <span class="s">"created"</span>,
+    <span class="s">"agent_summary"</span>: [],
+    <span class="s">"candidates"</span>: [],
+    <span class="s">"token_usage"</span>: {<span class="s">"prompt_tokens"</span>: 0,
+                      <span class="s">"completion_tokens"</span>: 0},
+})</pre>
+    </div>
+    <div>
+      <h4>执行入口的三层选择</h4>
+      <dl class="kv">
+        <dt>编排实现</dt><dd><code>orchestrator=langgraph</code> → 状态机；ImportError → 顺序编排</dd>
+        <dt>投递方式</dt><dd><code>celery</code> → <code>send_task</code>；否则 <code>create_task</code></dd>
+        <dt>并发控制</dt><dd><code>Semaphore(max_concurrent_tasks)</code>，默认 3</dd>
+        <dt>去重</dt><dd><code>_running[task_id]</code> 保证同任务不重复执行</dd>
+        <dt>停止</dt><dd><code>stop_local</code> 取消 asyncio task，等待 15 s</dd>
+      </dl>
+      <h4>为什么编排层不自己起线程</h4>
+      <p class="small muted">本地模式用 <code>create_task</code>，Celery 模式用 Worker 进程。编排层只暴露
+      「给我一个 task_id，我把它跑完」这一种语义，部署形态的变化不影响图本身。</p>
+    </div>
+  </div>
+
+  <h3>2.5 异常、停止与恢复</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:190px">场景</th><th style="width:130px">终态</th><th>处理</th></tr></thead>
+      <tbody>
+        <tr><td><code>TaskAborted</code></td><td><span class="b high">stopped</span></td><td>保留阶段性漏洞与日志；沙箱在 finally 中停止服务并清理</td></tr>
+        <tr><td><code>CancelledError</code></td><td><span class="b high">stopped</span></td><td>同上，并继续向上抛出，交给事件循环</td></tr>
+        <tr><td>其他未捕获异常</td><td><span class="b crit">failed</span></td><td>写 ERROR 日志与堆栈；已 commit 的阶段成果不回滚</td></tr>
+        <tr><td>沙箱初始化失败</td><td>继续</td><td>降级为静态结论（SecretLeak 可静态确认，其余保持 Unverified），报告继续</td></tr>
+        <tr><td>API / Worker 重启</td><td><span class="b crit">failed</span></td><td><code>recover_orphan_tasks()</code> 把无法继续的 running / created 标记为 failed</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout warn">
+    <b>不启用 checkpointer，只做“整任务重跑”</b>：恢复语义简单 —— 数据库是唯一事实源，重启时按状态字段回收，
+    需要时重跑整个任务。代价是没有“从断点精确续跑”，换来的是不需要维护另一套快照状态。
+  </div>
+
+  <h3>2.6 节点推进 ↔ 数据库状态字段</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:110px">DB 状态</th><th>触发点</th><th>current_stage</th><th>语义</th></tr></thead>
+      <tbody>
+        <tr><td><span class="b dim">created</span></td><td>项目建档，任务入库</td><td>recon</td><td>还没被 Worker 领取</td></tr>
+        <tr><td><span class="b med">running</span></td><td><code>_set_stage()</code> 每次进入节点</td><td>recon / code_audit / poc_verify / exploit_chain / report_gen</td><td>当前正在跑的阶段，前端步进器就靠它</td></tr>
+        <tr><td><span class="b ok">completed</span></td><td>report 节点写完评分与归档</td><td>report_gen</td><td>终态，可导出</td></tr>
+        <tr><td><span class="b high">stopped</span></td><td>TaskAborted / CancelledError</td><td>停在中断时的阶段</td><td>保留阶段性漏洞与日志</td></tr>
+        <tr><td><span class="b crit">failed</span></td><td>未捕获异常 / 进程重启回收</td><td>停在失败时的阶段</td><td>看 <code>task_logs</code> 的 ERROR 定位</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">编排层与数据层之间的契约就这一条：<b>节点推进必须先把阶段写进 DB，再执行业务</b>。
+    这样外部（前端、运维、重启后的恢复逻辑）永远能看到“它现在在哪”。</p>
+
+  <h3>2.7 为什么是线性图，而不是动态路由</h3>
+  <div class="grid g3">
+    <div class="card">
+      <h4><span class="icon">◎</span>不是单体 Agent</h4>
+      <p>一个 ReAct 循环跑五个阶段，失败时你分不清是“没找到”“没验证”还是“没写报告”。拆成节点后，每一步都有边界、耗时和产物。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon cyan">→</span>线性而不是动态路由</h4>
+      <p>阶段依赖是确定的：没有候选就不必验证，但“是否验证”由节点内部判断，图本身不分支。图越简单，恢复与复算越容易。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon amber">⇢</span>可降级</h4>
+      <p><code>AUTOSEC_ORCHESTRATOR=sequential</code> 走等价顺序编排。LangGraph 缺失或版本不兼容时，流程不被绑死在一个框架上。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 03 数据存储 ============ -->
+<section id="s3">
+  <div class="sec-head">
+    <div class="sec-num">03</div>
+    <div>
+      <h2 class="sec-title">数据如何存储：先分事实与缓存</h2>
+      <p class="sec-desc">先分清哪是「事实」、哪是「缓存」、哪是「临时文件」，再谈表结构与写入时机。</p>
+    </div>
+  </div>
+
+  <h3>3.1 五种载体，可靠性完全不同</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:190px">载体</th><th>存什么</th><th style="width:120px">可靠性</th><th>丢了会怎样</th></tr></thead>
+      <tbody>
+        <tr><td><b>PostgreSQL</b>（生产）<br/><b>SQLite</b>（本地）</td><td>项目、任务状态、漏洞、攻击链、日志、源码包与报告归档</td><td><span class="b ok">唯一事实源</span></td><td>结果不可恢复，必须备份</td></tr>
+        <tr><td><b>Redis</b></td><td>Celery broker、SSE 唤醒信号、沙箱归属租约</td><td><span class="b high">可丢</span></td><td>任务重投 / 多一次轮询；租约丢失可能导致容器被误回收</td></tr>
+        <tr><td><b>Docker 命名卷</b></td><td>沙箱工作区 <code>/data/&lt;task_id&gt;</code>、运行日志、中间产物</td><td><span class="b dim">任务期有效</span></td><td>任务内可重建；任务结束本就该删</td></tr>
+        <tr><td><b>宿主机 projects 目录</b></td><td>解包 / clone 后的源码</td><td><span class="b dim">可重建</span></td><td>重新解包或重新 clone</td></tr>
+        <tr><td><b>project_archives</b></td><td>源码包、报告 MD/JSON、补丁包、证据</td><td><span class="b ok">随库备份</span></td><td>无法交付与复评</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout">
+    <b>一句话原则</b>：能重算的放 Redis 与卷，不能重算的进数据库。
+    所以「日志正文」在 <code>task_logs</code>，Redis 只负责喊一声「有新日志了」。
+  </div>
+
+  <h3>3.2 八张表与关键字段</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:190px">表</th><th>关键字段</th><th>在链路里的位置</th></tr></thead>
+      <tbody>
+        <tr><td><code>users</code></td><td>username、password_hash、role</td><td>JWT 登录与 RBAC（security_engineer / developer / admin）</td></tr>
+        <tr><td><code>projects</code></td><td>source_type、workspace_path、tech_stack、total_lines</td><td>源码位置与只读挂载源；recon 回填技术栈</td></tr>
+        <tr><td><code>assessment_tasks</code></td><td><b>sandbox_seq</b>、status、<b>current_stage</b>、security_score、risk_level、token_usage</td><td>编排进度的唯一事实；sandbox_seq 是沙箱租户键</td></tr>
+        <tr><td><code>vulnerabilities</code></td><td>vuln_code、category、severity、cvss_score、verify_status、taint_path、poc_evidence、patch_diff</td><td>静态候选 → 动态验证 → 补丁，都在同一行上更新</td></tr>
+        <tr><td><code>attack_chains</code></td><td>chain_name、impact_summary、dag_nodes、dag_edges</td><td>前端拓扑图直接渲染</td></tr>
+        <tr><td><code>task_logs</code></td><td>id(BIGSERIAL)、stage、agent、level、message、metrics</td><td>SSE 的历史来源，<code>(task_id, id)</code> 索引游标</td></tr>
+        <tr><td><code>project_archives</code></td><td>kind、byte_size、sha256、<b>inline_bytes</b>、<b>large_object_oid</b></td><td>大文件分档存储，下载流式输出</td></tr>
+        <tr><td><code>system_configs</code></td><td>sandbox_images、task_timeout_sec、max_concurrent_tasks、llm_provider_config</td><td>仅 admin 可改</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">关系是一条主链：<code>users → projects → assessment_tasks → vulnerabilities / attack_chains / task_logs / project_archives</code>。
+    所有子表都按 <code>task_id</code> 级联，任务删除即清理；<code>sandbox_seq</code> 在 <code>assessment_tasks</code> 上唯一，是沙箱租户键。</p>
+
+  <h3>3.3 一次任务写什么、什么时候写</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:190px">时机</th><th>写什么</th><th>为什么现在写</th></tr></thead>
+      <tbody>
+        <tr><td>创建项目</td><td><code>projects</code> + <code>archives(source)</code> + <code>tasks</code></td><td>三张表一次 commit，避免“有任务没源码”</td></tr>
+        <tr><td>进入每个阶段</td><td><code>status=running</code>、<code>current_stage</code></td><td>外部随时能看到跑到哪；重启后也能判断状态</td></tr>
+        <tr><td>产出候选漏洞</td><td><code>vulnerabilities</code> 批量插入（上限 120 条）</td><td>先落库再验证，验证阶段按编号回填</td></tr>
+        <tr><td>每验证一条</td><td><code>verify_status</code>、<code>poc_evidence</code>、<code>severity</code>、<code>cvss_score</code></td><td>逐条 commit，中断也保留已确认结果</td></tr>
+        <tr><td>组装攻击链</td><td><code>attack_chains</code></td><td>链依赖已验证集合，必须等 PoC 结束</td></tr>
+        <tr><td>生成补丁</td><td><code>vulnerabilities.patch_diff</code> + <code>archives(patch)</code></td><td>单条补丁在行上，汇总包在归档里</td></tr>
+        <tr><td>生成报告</td><td><code>archives(report md/json)</code> + 终态与评分</td><td>报告与评分同一次提交，避免“有报告没分数”</td></tr>
+        <tr><td>过程日志</td><td><code>task_logs</code> 批量写入</td><td>高频写，不能一条一次 INSERT</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout ok">
+    <b>一致性策略：不做分布式事务，只做「单库 + 有序写入」。</b>
+    一个任务的所有写都落在同一个库；阶段推进先写状态再干活；结果逐条提交。
+    因此任务被终止时，已确认的漏洞与日志一定在，未完成的部分不会有“半条记录”。
+  </div>
+
+  <h3>3.4 大文件：32 MB 内联，更大走 Large Object</h3>
+  <div class="grid g3">
+    <div class="card">
+      <h4><span class="icon">A</span>≤ 32 MB：内联</h4>
+      <p>写 <code>inline_bytes</code>（BYTEA），一次往返。本地 SQLite 模式全部走这条，零依赖演示也能导出。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon cyan">B</span>&gt; 32 MB：Large Object</h4>
+      <p>PostgreSQL Large Object：<code>lo_create</code> / <code>lo_write</code> 按 64 KB 分块，
+        避免整段进内存，也绕开单行 1 GB 的 TOAST 上限。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon amber">C</span>读取与删除</h4>
+      <p>读取同样 64 KB 流式 yield 给下载接口；删除必须 <code>lo_unlink</code>，只删行会留下孤儿块。</p>
+    </div>
+  </div>
+
+<pre><span class="c"># archives.py：写入时按大小分档，调用方无感知</span>
+save_archive(session,
+             data=markdown.encode(<span class="s">"utf-8"</span>),
+             file_name=<span class="s">"proj-report.md"</span>,
+             content_type=<span class="s">"text/markdown"</span>,
+             kind=<span class="s">"report"</span>, project_id=pid, task_id=tid)
+
+<span class="c"># ≤ archive_inline_threshold(32MB) 或 SQLite  → inline_bytes</span>
+<span class="c"># 否则 → lo_create + 64KB 分块 lo_write → large_object_oid</span>
+<span class="c"># 每条都带 sha256，下载时回写 X-Content-SHA256</span></pre>
+
+  <h3>3.5 日志：批量落库，id 当游标</h3>
+  <div class="split">
+    <div>
+      <ul class="small">
+        <li>写入端：<code>TaskLogWriter</code> 内存队列，<b>500 ms 或 200 条</b> flush 一次</li>
+        <li>队列上限 20000，满了丢最旧一条，保证任务继续推进</li>
+        <li>读取端：SSE 按 <code>Last-Event-ID</code>（即自增 id）补历史，再推增量</li>
+        <li>任务进入终态后等 0.6 s 再补读一次，然后发 <code>event: done</code></li>
+        <li>每条日志带 <code>metrics</code> 快照（CPU / 内存），前端终端直接展示</li>
+      </ul>
+    </div>
+    <div>
+<pre><span class="c"># 历史查询就是一条索引扫描</span>
+<span class="k">SELECT</span> * <span class="k">FROM</span> task_logs
+ <span class="k">WHERE</span> task_id = $1 <span class="k">AND</span> id &gt; $2
+ <span class="k">ORDER BY</span> id <span class="k">LIMIT</span> 300;
+<span class="c">-- INDEX (task_id, id)</span></pre>
+    </div>
+  </div>
+
+  <h3>3.6 SQLite 与 PostgreSQL 的差异</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:150px">能力</th><th>SQLite（开发）</th><th>PostgreSQL（生产）</th></tr></thead>
+      <tbody>
+        <tr><td>JSON</td><td><code>JSON</code></td><td><code>JSONB</code></td></tr>
+        <tr><td>UUID</td><td><code>CHAR(32)</code></td><td>原生 <code>UUID</code></td></tr>
+        <tr><td>自增日志</td><td><code>INTEGER PRIMARY KEY</code></td><td><code>BIGSERIAL</code></td></tr>
+        <tr><td>大文件</td><td>仅内联</td><td><code>BYTEA</code> / Large Object</td></tr>
+        <tr><td>扩展</td><td>—</td><td><code>pg_trgm</code></td></tr>
+        <tr><td>并发</td><td>WAL，写锁</td><td>MVCC</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">ORM 用 <code>JSON().with_variant(JSONB(), "postgresql")</code>、
+    <code>BigInteger().with_variant(Integer, "sqlite")</code> 兼容两边；生产 DDL 仍以 <code>sql/init.sql</code> 为准。</p>
+
+  <h3>3.7 容量、备份与治理</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:230px">治理项</th><th>值 / 做法</th><th>目的</th></tr></thead>
+      <tbody>
+        <tr><td>压缩包解压后总大小</td><td>≤ 500 MB，文件数 ≤ 20000</td><td>防 Zip Bomb 与磁盘打满</td></tr>
+        <tr><td>单任务归档</td><td>建议 ≤ 200 MB</td><td>控制单库膨胀速度</td></tr>
+        <tr><td><code>task_logs</code> 保留</td><td>建议 90 天，按月分区后 <code>DROP PARTITION</code></td><td>日志是增长最快的表</td></tr>
+        <tr><td>备份</td><td><code>pg_dump -Fc</code> 全量 + WAL 归档（PITR）；SQLite 直接复制文件</td><td>Large Object 随库备份，无需额外对象存储</td></tr>
+        <tr><td>容量监控</td><td><code>pg_database_size</code> 与 <code>pg_largeobject</code> 占用</td><td>及时发现归档膨胀</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout warn">
+    <b>为什么不用 MinIO / 对象存储</b>：引入后要保证「数据库记录」与「对象」两份状态一致，
+    备份、清理、权限都要各做一套。代价是 Large Object 的生命周期要自己管（写入、流式读、<code>lo_unlink</code>），
+    但换来的是「备份一个库 = 备份全部」。
+  </div>
+</section>
+
+<!-- ============ 04 沙箱 ============ -->
+<section id="s4">
+  <div class="sec-head">
+    <div class="sec-num">04</div>
+    <div>
+      <h2 class="sec-title">沙箱：怎么复用，怎么隔离，怎么运行</h2>
+      <p class="sec-desc">复用是为了不重写容器管理；隔离是为了让「跑别人的代码」这件事可控；运行流程决定了动态验证能否稳定落地。</p>
+    </div>
+  </div>
+
+  <h3>4.1 复用边界：只依赖一个类 + 一份常量</h3>
+  <div class="split">
+    <div>
+      <p>沙箱层不新写容器管理，直接复用 dataAgent 的 <code>app/sandbox</code>。业务代码只允许从这里导入：</p>
+<pre><span class="k">from</span> app.sandbox <span class="k">import</span> DockerSandboxManager, constants
+
+<span class="c"># 任务 → 沙箱租户（必须是整数）</span>
+manager = AutoSecSandboxManager(
+    ownership=RedisSandboxOwnership(),
+    source_path=source_host_path,
+    network_mode=<span class="s">"none"</span>,
+)
+<span class="k">await</span> manager.init(start_cleanup=<span class="k">False</span>)
+backend = <span class="k">await</span> manager.get_backend(
+    sandbox_seq, task_uuid
+)</pre>
+      <p class="small muted">禁止直引子模块，是为了让「容器池 / 卷 / 租约」这些内部实现可以独立演进。</p>
+    </div>
+    <div>
+      <h4>复用清单（不重复实现）</h4>
+      <ul class="small">
+        <li>容器池与冷启动复用、容器命名与 labels</li>
+        <li>按租户创建的命名卷、工作区目录、UID 分配</li>
+        <li>文件上传 / 下载的 tar 归档与安全解包</li>
+        <li>空闲停容器 / 超时删容器 / 定时扫描</li>
+        <li>跨进程归属租约（Redis 短锁 + 续期）</li>
+        <li>内存 / CPU / PID / 存储 / 并发上限</li>
+        <li>文件系统与 Shell 执行后端</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>4.2 复用的前提：概念映射必须一一对应</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:210px">AutoSec 概念</th><th style="width:220px">传给 app/sandbox</th><th>得到的资源</th></tr></thead>
+      <tbody>
+        <tr><td>评估任务 <code>task.id</code>（UUID）</td><td><code>conversation_id</code></td><td>工作区 <code>/data/&lt;task_id&gt;</code></td></tr>
+        <tr><td>任务沙箱租户</td><td><code>user_id</code>（整数）← <code>sandbox_seq</code></td><td>容器 <code>...-user-&lt;seq&gt;</code> + 命名卷 <code>...-user-&lt;seq&gt;-data</code></td></tr>
+        <tr><td>源码目录</td><td>只读 bind mount</td><td>容器内 <code>/workspace</code>（<code>ro</code>）</td></tr>
+        <tr><td>报告 / 补丁 / 证据</td><td>工作区相对路径 / 归档接口</td><td><code>/data/&lt;task&gt;/...</code> → <code>project_archives</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout danger">
+    <b>为什么租户键必须是 <code>sandbox_seq</code> 而不是业务用户 ID</b>：<code>app/sandbox</code> 的粒度是
+    「每 user 一个容器 + 一个卷」。若直接传业务用户 ID，同一用户并发两个评估会共享容器、网络命名空间与 CPU/PID 配额 ——
+    一个任务起的服务会暴露给另一个任务。用任务级自增键，才能做到「一任务 = 一容器 = 一卷」。
+    鉴权仍由 <code>projects.created_by</code> + RBAC 负责，沙箱不承担鉴权。
+  </div>
+
+  <h3>4.3 三种后端：同一接口，按配置选择</h3>
+  <div class="grid g3">
+    <div class="card">
+      <h4><span class="icon cyan">Docker</span>DockerSandboxSession</h4>
+      <p><b>生产推荐</b>。复用 dataAgent 容器池与命名卷；源码 <code>:ro</code> 挂到 <code>/workspace</code>，工作区挂到 <code>/data</code>；资源配额与回收由 dataAgent 负责。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon violet">SSH</span>远程 Docker</h4>
+      <p>当 <code>AUTOSEC_DOCKER_HOST=ssh://root@host</code> 时，用 <code>rsync -a --delete</code> 把源码同步到远端，再以 <code>:ro</code> 挂载；容器内探针用 Python 标准库，不依赖 curl。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon amber">Local</span>LocalSandboxSession</h4>
+      <p><b>仅开发 / 演示</b>。独立工作区、独立 HOME / TMPDIR、进程组终止、输出截断；无内核隔离，生产必须 <code>sandbox_mode=docker</code>。</p>
+    </div>
+  </div>
+  <p class="small muted">工厂见 <code>services/sandbox/__init__.py::get_sandbox_session</code>：<code>auto</code> 先探测 dataAgent 仓库与 Docker daemon，可用则 Docker，否则本地；<code>docker</code> 强制 Docker（不可用则告警降级）；<code>local</code> 强制子进程。</p>
+
+  <h3>4.4 继承 + 只覆写三处</h3>
+<pre><span class="k">class</span> <span class="f">AutoSecSandboxManager</span>(DockerSandboxManager):
+    <span class="c"># ① 静态阶段断网；动态阶段切到 internal 桥接网络</span>
+    <span class="k">def</span> <span class="f">_runtime_container_spec</span>(self):
+        spec = super()._runtime_container_spec()
+        spec[<span class="s">"network_mode"</span>] = self._autosec_network_mode
+        <span class="k">return</span> spec
+
+    <span class="c"># ② 只读挂载与网络模式必须进「容器规格摘要」</span>
+    <span class="k">def</span> <span class="f">_container_spec_digest</span>(self, image_id):
+        payload = {
+            <span class="s">"base"</span>: super()._container_spec_digest(image_id),
+            <span class="s">"readonly_mount"</span>: {
+                <span class="s">"source"</span>: str(self._autosec_source_path),
+                <span class="s">"target"</span>: <span class="s">"/workspace"</span>,
+                <span class="s">"mode"</span>: <span class="s">"ro"</span>,
+            },
+            <span class="s">"network_mode"</span>: self._autosec_network_mode,
+        }
+        <span class="k">return</span> sha256(
+            json.dumps(payload, sort_keys=<span class="k">True</span>).encode()
+        ).hexdigest()
+
+    <span class="c"># ③ 创建容器时加第二块只读挂载</span>
+    <span class="k">def</span> <span class="f">_create_container</span>(self, user_id):
+        ... volumes={
+            volume.name: {<span class="s">"bind"</span>: <span class="s">"/data"</span>, <span class="s">"mode"</span>: <span class="s">"rw"</span>},
+            source:      {<span class="s">"bind"</span>: <span class="s">"/workspace"</span>, <span class="s">"mode"</span>: <span class="s">"ro"</span>},
+        }</pre>
+  <div class="callout warn">
+    <b>第 ② 条最容易漏</b>：摘要是「是否复用旧容器」的唯一依据。
+    只加挂载却不纳入摘要，换了项目后仍会复用上一个容器，Agent 读到的是别人的代码。
+  </div>
+
+  <h3>4.5 隔离的六个维度</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:110px">维度</th><th>手段</th><th style="width:250px">关键参数</th><th>防住什么</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>租户</b></td>
+          <td>一任务一容器一卷，租户键 <code>sandbox_seq</code> 唯一</td>
+          <td><code>conversation_id=task.id</code><br/><code>user_id=sandbox_seq</code></td>
+          <td>并发任务共享网络与配额、互相看到服务</td>
+        </tr>
+        <tr>
+          <td><b>资源</b></td>
+          <td>容器硬上限 + 卷容量逻辑校验 + 并发上限</td>
+          <td>内存 2 GB、2 核、256 PID、单文件 50 MB、卷 1 GB、最多 8 容器</td>
+          <td>fork 炸弹、内存打满、磁盘打满、单机被一个任务拖死</td>
+        </tr>
+        <tr>
+          <td><b>网络</b></td>
+          <td>静态阶段 <code>none</code>；动态阶段 <code>internal</code> 桥接；宿主 iptables 兜底</td>
+          <td><code>network_mode=none</code><br/>内部网络 + 禁宿主机内网段与公网</td>
+          <td>数据外泄、访问内网、反弹 shell、扫内网</td>
+        </tr>
+        <tr>
+          <td><b>文件系统</b></td>
+          <td>根只读 + 全部 Capability 剥夺 + 非 root + 受限 tmpfs + 只读源码</td>
+          <td><code>read_only</code>、<code>cap_drop=ALL</code>、<code>no-new-privileges</code>、<code>user=1000</code>、<code>/tmp 256m</code></td>
+          <td>篡改镜像、提权、写宿主、落盘持久化</td>
+        </tr>
+        <tr>
+          <td><b>生命周期</b></td>
+          <td>只创建不启动；空闲停 / 超时删；任务收尾显式清理；租约防并发回收</td>
+          <td>空闲 600 s 停、3600 s 删、扫描 60 s、租约 60 s（20 s 续期）</td>
+          <td>容器泄漏、僵尸容器、两个 Worker 同时操作同一容器</td>
+        </tr>
+        <tr>
+          <td><b>命名空间</b></td>
+          <td>容器名 / 卷名 / labels / 租约键统一带部署前缀</td>
+          <td><code>DEPLOYMENT_NAMESPACE=autosec</code></td>
+          <td>与 dataAgent 共用 Docker daemon 时误认领、误回收对方容器</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>4.6 容器安全基线</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:200px">参数</th><th>取值</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td><code>command</code></td><td><code>sleep infinity</code></td><td>容器常驻，按需 exec</td></tr>
+        <tr><td><code>init</code></td><td><code>true</code></td><td>回收僵尸进程</td></tr>
+        <tr><td><code>read_only</code></td><td><code>true</code></td><td>根文件系统只读</td></tr>
+        <tr><td><code>user</code></td><td><code>1000:1000</code></td><td>非 root 运行</td></tr>
+        <tr><td><code>tmpfs</code></td><td><code>/tmp: rw,nosuid,nodev,size=256m</code></td><td>受限临时目录</td></tr>
+        <tr><td><code>cap_drop</code></td><td><code>ALL</code></td><td>剥夺全部 Linux Capability</td></tr>
+        <tr><td><code>security_opt</code></td><td><code>no-new-privileges:true</code></td><td>禁止提权</td></tr>
+        <tr><td><code>mem_limit</code></td><td><code>2g</code></td><td>内存硬上限</td></tr>
+        <tr><td><code>nano_cpus</code></td><td><code>2_000_000_000</code>（2 核）</td><td>CPU 配额</td></tr>
+        <tr><td><code>pids_limit</code></td><td><code>256</code></td><td>防 fork 炸弹</td></tr>
+        <tr><td><code>network_mode</code></td><td><code>none</code>（默认断网，loopback 可用）</td><td>静态阶段完全无网卡</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>4.7 运行流程：从源码到证据</h3>
+  <div class="flow">
+    <div class="step">
+      <div class="s-no">① 准备</div>
+      <div class="s-name">建卷 / 建容器</div>
+      <div class="s-desc">创建命名卷与容器，只创建不启动；源码 <code>:ro</code> 挂到 <code>/workspace</code></div>
+    </div>
+    <div class="step">
+      <div class="s-no">② 复制</div>
+      <div class="s-name">prepare_runtime</div>
+      <div class="s-desc"><code>cp -a /workspace/. /data/&lt;task&gt;/app_run</code>，把只读源码变成可写运行目录</div>
+    </div>
+    <div class="step">
+      <div class="s-no">③ 启动</div>
+      <div class="s-name">start_service</div>
+      <div class="s-desc"><code>setsid sh -lc &lt;start_cmd&gt;</code> 后台启动，日志写 <code>logs/app-&lt;port&gt;.log</code></div>
+    </div>
+    <div class="step">
+      <div class="s-no">④ 就绪</div>
+      <div class="s-name">wait_port + login</div>
+      <div class="s-desc">轮询端口 60 s；登录测试账号，获取 Token / Cookie 与受害者 ID</div>
+    </div>
+    <div class="step">
+      <div class="s-no">⑤ 验证</div>
+      <div class="s-name">probe + cleanup</div>
+      <div class="s-desc">逐条发送无害探针，写证据；finally 停止服务、删容器 / 卷</div>
+    </div>
+  </div>
+  <p class="small muted">启动失败时：读取容器日志并写 ERROR 日志；所有候选保持 / 降级为 <code>Unverified</code>；报告继续生成，不阻塞流水线。</p>
+
+  <h3>4.8 网络隔离的两个阶段</h3>
+  <div class="split">
+    <div class="card">
+      <h4><span class="icon red">1</span>静态审计阶段</h4>
+      <p><code>network_mode=none</code>：完全没有网卡。读源码、跑规则、算 AST 都不需要网络，
+        即使依赖里有恶意代码也连不出去。</p>
+      <p class="small dim">这也是为什么「源码解析」放在沙箱而不是 API 进程里。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon green">2</span>动态验证阶段</h4>
+      <p>临时建一个 <code>driver=bridge, internal=true</code> 的网络，只把目标容器与依赖 DB 容器接进去；
+        验证结束后 <code>network.remove()</code>。</p>
+      <p class="small dim"><code>internal</code> 网络没有默认网关，容器之间能通，出公网不通。</p>
+    </div>
+  </div>
+  <div class="callout danger">
+    <b>兜底不靠单点</b>：容器参数是第一层，宿主机的 <code>DOCKER-USER</code> iptables 链是第二层，
+    显式拒绝访问 <code>172.17.0.1</code>、<code>10.0.0.0/8</code>、<code>192.168.0.0/16</code> 与公网地址。
+    容器内即便拿到 shell，也出不了网段。
+  </div>
+
+  <h3>4.9 生命周期、配额与回收</h3>
+  <div class="split">
+    <div>
+      <h4>生命周期</h4>
+      <ul class="small">
+        <li><b>创建</b>：建卷 → 建容器（不启动）→ 建工作区；</li>
+        <li><b>使用</b>：首次 exec 启动；空闲回收由 dataAgent 负责；</li>
+        <li><b>完成 / 失败</b>：<code>stop_service</code> → <code>delete_conversation</code> → 删除容器 / 卷；</li>
+        <li><b>终止</b>：Redis 终止标志 + DB stopped + 取消 / revoke → finally 清理。</li>
+      </ul>
+      <p class="small dim">实测（远程 Docker）：任务结束后 <code>docker ps -a</code> 无 <code>autosec</code> 容器，
+        <code>docker volume ls</code> 无 <code>autosec</code> 卷；停止任务后同样无残留。</p>
+    </div>
+    <div>
+      <h4>资源与配额</h4>
+      <dl class="kv">
+        <dt><code>MAX_RUNNING_CONTAINERS</code></dt><dd>8</dd>
+        <dt><code>IDLE_STOP_SECONDS</code></dt><dd>600</dd>
+        <dt><code>IDLE_REMOVE_SECONDS</code></dt><dd>3600</dd>
+        <dt><code>OWNERSHIP_LEASE_SECONDS</code></dt><dd>60（20 s 续期）</dd>
+        <dt><code>MAX_FILE_BYTES</code></dt><dd>50 MB</dd>
+        <dt><code>MAX_USER_STORAGE_BYTES</code></dt><dd>1 GB</dd>
+      </dl>
+    </div>
+  </div>
+
+  <h3>4.10 隔离的边界（必须说清楚）</h3>
+  <div class="grid g2">
+    <div class="card">
+      <h4><span class="icon amber">!</span>本地模式不是隔离</h4>
+      <p>它只提供「独立工作区 + 独立 HOME/TMPDIR + 进程组终止 + 输出截断」，与宿主同用户、同网络、同文件系统。
+        只能用于开发与演示，生产必须 <code>sandbox_mode=docker</code>。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon amber">!</span>容器共享内核</h4>
+      <p>当前使用 runc，未启用 gVisor / Kata。容器逃逸类漏洞的理论风险仍在，
+        因此镜像要可信、<code>cap_drop=ALL</code>、不挂 docker.sock 进任务容器。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon amber">!</span>源码只读 ≠ 数据隔离</h4>
+      <p>只读挂载防的是「改你的代码」，不是「读你的密钥」。源码里若有生产凭据，
+        仍会被 Agent 读到 —— 这属于接入前的代码治理问题。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon amber">!</span>镜像可信是前提</h4>
+      <p>沙箱镜像 <code>dataagent-sandbox:latest</code> 由自己构建（python / node / jdk / maven / go / semgrep），
+        不要用来源不明的公共镜像。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 05 运行环境配置 ============ -->
+<section id="s5">
+  <div class="sec-head">
+    <div class="sec-num">05</div>
+    <div>
+      <h2 class="sec-title">运行环境怎么配置</h2>
+      <p class="sec-desc">三个开关决定形态，七组变量决定连通性；上传什么语言的工程都不挑镜像——一套镜像吃下所有语言，运行环境按工程现场配置。</p>
+    </div>
+  </div>
+
+  <h3>5.1 三个开关决定运行形态</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:250px">开关</th><th style="width:220px">取值</th><th>影响</th></tr></thead>
+      <tbody>
+        <tr><td><code>AUTOSEC_EXECUTION_MODE</code></td><td><code>local</code> / <code>celery</code></td><td>任务在 API 进程内跑，还是投给 Worker 队列</td></tr>
+        <tr><td><code>AUTOSEC_SANDBOX_MODE</code></td><td><code>auto</code> / <code>docker</code> / <code>local</code></td><td>命令在哪执行：自动选 / 强制容器 / 本地子进程</td></tr>
+        <tr><td><code>AUTOSEC_ORCHESTRATOR</code></td><td><code>langgraph</code> / <code>sequential</code></td><td>用状态机编排，还是等价的顺序编排</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>5.2 三套典型配置对照</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:130px">场景</th><th>数据库</th><th>执行 / 沙箱</th><th>Redis</th><th>Docker</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>开发最小</b></td>
+          <td>SQLite <code>var/autosec.db</code>（自动建表 + 种子账号）</td>
+          <td><code>local</code> / <code>local</code></td>
+          <td>不需要（进程内事件 + 轮询）</td>
+          <td>不需要</td>
+        </tr>
+        <tr>
+          <td><b>本地演示</b></td>
+          <td>SQLite 或 PG 均可</td>
+          <td><code>local</code> / <code>docker</code></td>
+          <td>可选：配了 SSE 更实时</td>
+          <td>必须，需 <code>dataagent-sandbox:latest</code></td>
+        </tr>
+        <tr>
+          <td><b>生产</b></td>
+          <td>PostgreSQL 16（单库）</td>
+          <td><code>celery</code> / <code>docker</code></td>
+          <td>必须：broker db5、SSE db6、租约 db3</td>
+          <td>Worker 挂 <code>/var/run/docker.sock</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>5.3 靶场运行环境：一套镜像，按工程现场配置</h3>
+  <p>上传的工程有 Node、有 Python、有 Java，但沙箱<b>不是一种语言一个镜像</b>。
+    配置分两层：<b>镜像层不区分语言</b>——一个全栈镜像把所有运行时都装下；
+    <b>任务层现场推断</b>——ReconAgent 按工程特征算出「怎么装依赖、怎么启动」，
+    PoCVerifyAgent 拿着结论在容器里把靶场拉起来。运行环境是<b>现场配出来的，不是预制好的</b>。</p>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:270px">镜像内容</th><th>来源（deploy/sandbox/Dockerfile）</th></tr></thead>
+      <tbody>
+        <tr><td>Node 22</td><td>基础镜像 <code>node:22-bookworm</code> 自带</td></tr>
+        <tr><td>Python 3 + venv + pip</td><td>apt 安装</td></tr>
+        <tr><td>OpenJDK 17（headless）+ Maven</td><td>apt 安装</td></tr>
+        <tr><td>Go</td><td>apt 安装</td></tr>
+        <tr><td>git / curl / ca-certificates</td><td>apt 安装</td></tr>
+        <tr><td>Semgrep</td><td>独立 venv <code>/opt/semgrep</code>，不污染系统 Python</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">任务取镜像只看 <code>AUTOSEC_SANDBOX_IMAGE</code>，与工程语言无关。
+    <code>system_configs.sandbox_images</code> 里预留的 java / node / python 镜像映射只是配置页展示项，
+    任务执行时并不读它——按语言分镜像是未来的能力，不是现状。</p>
+
+  <p>ReconAgent 为每个工程推断「<b>启动四元组</b>」：<code>start_cmd</code>（启动命令）、
+    <code>app_port</code>（端口）、<code>install_cmd</code>（装依赖命令）、<code>needs_install</code>（要不要装）。</p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:120px">工程</th><th style="width:110px">识别依据</th><th>start_cmd</th><th style="width:130px">端口</th><th>install_cmd</th></tr></thead>
+      <tbody>
+        <tr><td>Node</td><td><code>package.json</code></td><td><code>npm start</code>（无 scripts.start 则 <code>node 入口</code>）</td><td>正则扫 <code>.listen()</code>，默认 3000</td><td><code>npm install --no-audit --no-fund</code></td></tr>
+        <tr><td>Python · FastAPI</td><td>源码含 <code>FastAPI(</code></td><td><code>python3 -m uvicorn main:app --port $PORT</code></td><td>8000</td><td><code>pip install -r requirements.txt</code></td></tr>
+        <tr><td>Python · Flask</td><td>源码含 <code>Flask(</code></td><td><code>python3 app.py</code></td><td>5000</td><td>同上</td></tr>
+        <tr><td>Java · Maven</td><td><code>pom.xml</code></td><td><code>mvn -q -DskipTests spring-boot:run</code></td><td>8080</td><td>无需（Maven 自拉依赖）</td></tr>
+        <tr><td>Java · fat jar</td><td><code>*.jar</code></td><td><code>java -jar xxx.jar</code></td><td>8080</td><td>—</td></tr>
+        <tr><td>Go</td><td><code>go.mod</code></td><td><code>go run .</code></td><td>8080</td><td><code>go mod download</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">规则识别不了时走 LLM 兜底：<code>llm.infer_runtime(项目树 + 依赖清单)</code>
+    输出同构 JSON（start_cmd / app_port / database / needs_install）；LLM 不可用只是回退规则结果，不阻塞流程。</p>
+
+  <p>PoCVerifyAgent 拿四元组在容器里四步拉起靶场（沙箱机制细节见 4.7）：</p>
+  <ol>
+    <li><b>复制</b>：<code>prepare_runtime</code> 把 <code>/workspace</code> 只读源码复制到可写目录 <code>app_run</code>
+      ——容器根文件系统 <code>read_only</code>、源码挂载 <code>:ro</code>，<code>npm install</code> 要写 <code>node_modules</code>，必须先复制一份；</li>
+    <li><b>装依赖</b>：<code>execute(install_cmd, timeout=120)</code>；Maven 工程跳过——<code>spring-boot:run</code> 自带拉依赖；</li>
+    <li><b>启动</b>：<code>start_service(start_cmd, port)</code> 后台起服务并等端口就绪，端口优先用推断值，被占则容器内取空闲端口；</li>
+    <li><b>登录</b>：用侦察到的测试账号换 Token / Cookie，给后面的 IDOR 探针当「已登录身份」。</li>
+  </ol>
+
+  <div class="callout ok">
+    <b>探针不依赖靶场对外联网</b>：<code>http_request</code> 在容器内执行，打的是 <code>127.0.0.1:{port}</code>——
+    网络隔离不挡验证，验证也不放大攻击面（网络策略见 4.8）。
+  </div>
+
+  <h3>5.4 依赖与版本</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:210px">依赖</th><th style="width:170px">版本</th><th>用途 / 备注</th></tr></thead>
+      <tbody>
+        <tr><td>Python</td><td>≥ 3.11（推荐 3.13）</td><td>FastAPI + SQLAlchemy async + LangGraph</td></tr>
+        <tr><td>Node.js</td><td>≥ 22</td><td>仅靶场演示需要（<code>node:sqlite</code>）；前端构建另需 npm</td></tr>
+        <tr><td>Docker</td><td>24+（docker-py 7.x）</td><td>沙箱容器；远程模式需 ssh 免密 + 本机 rsync</td></tr>
+        <tr><td>PostgreSQL</td><td>15+ / compose 用 16</td><td>生产唯一持久化存储；需 <code>pg_trgm</code> 与 Large Object</td></tr>
+        <tr><td>Redis</td><td>7.x</td><td><code>maxmemory-policy=noeviction</code>，AOF everysec</td></tr>
+        <tr><td>Semgrep</td><td>可选</td><td>缺失时只用内置规则，不阻塞流程</td></tr>
+        <tr><td>WeasyPrint</td><td>可选（<code>.[pdf]</code>）</td><td>缺失时 PDF 回退 ReportLab</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>5.5 环境变量：七组，按用途记</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:120px">分组</th><th style="width:360px">变量</th><th>说明 / 默认</th></tr></thead>
+      <tbody>
+        <tr><td>服务</td><td><code>HOST</code> / <code>PORT</code> / <code>RELOAD</code> / <code>WORKERS</code></td><td>默认 <code>127.0.0.1:8000</code>，生产改 <code>0.0.0.0</code></td></tr>
+        <tr><td>存储</td><td><code>DATABASE_URL</code> / <code>REDIS_URL</code> / <code>SSE_REDIS_URL</code> / <code>SANDBOX_REDIS_URL</code></td><td>不填 DATABASE_URL 则用 SQLite；后三个不填则从 REDIS_URL 推导 db6 / db3</td></tr>
+        <tr><td>执行</td><td><code>EXECUTION_MODE</code> / <code>ORCHESTRATOR</code> / <code>MAX_CONCURRENT_TASKS</code> / <code>TASK_TIMEOUT_SEC</code></td><td><code>local</code> / <code>langgraph</code> / 3 / 900</td></tr>
+        <tr><td>沙箱</td><td><code>SANDBOX_MODE</code> / <code>DATAAGENT_ROOT</code> / <code>SANDBOX_IMAGE</code> / <code>SANDBOX_NAMESPACE</code> / <code>DOCKER_HOST</code> / <code>DOCKER_PROJECT_HOST_ROOT</code></td><td><code>auto</code> / 自动探测 / <code>dataagent-sandbox:latest</code> / <code>autosec</code> / 空=本机</td></tr>
+        <tr><td>模型</td><td><code>LLM_BASE_URL</code> / <code>LLM_API_KEY</code> / <code>LLM_MODEL</code> / <code>LLM_ENABLED</code></td><td>OpenAI 兼容；Key 为空走离线规则引擎</td></tr>
+        <tr><td>安全</td><td><code>JWT_SECRET</code> / <code>JWT_EXPIRE_MINUTES</code> / <code>CORS_ORIGINS</code></td><td>生产必须换 secret；默认 720 分钟</td></tr>
+        <tr><td>容量</td><td><code>MAX_UPLOAD_BYTES</code> / <code>ARCHIVE_INLINE_THRESHOLD</code> / <code>GIT_CLONE_TIMEOUT_SEC</code></td><td>500 MB / 32 MB / 120 s</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">读取优先级：<b>环境变量 &gt; <code>backend/.env</code> &gt; 代码默认值</b>；
+    统一 <code>AUTOSEC_</code> 前缀，<code>extra=ignore</code>，写错名字不会报错，只会静默用默认值。</p>
+
+  <h3>5.6 启动顺序</h3>
+  <div class="timeline">
+    <div class="tl-item">
+      <h4>① 准备依赖服务</h4>
+      <div class="when">PG / Redis / Docker</div>
+      <p>本地最小模式可跳过；生产先起 PG 与 Redis，确认 <code>pg_isready</code> 与 <code>redis-cli ping</code> 正常。</p>
+    </div>
+    <div class="tl-item">
+      <h4>② 构建沙箱镜像（用 docker 时）</h4>
+      <div class="when">docker build -t dataagent-sandbox:latest deploy/sandbox</div>
+      <p>镜像内含 python / node / jdk / maven / go / semgrep；不构建时首次调用会明确报错。</p>
+    </div>
+    <div class="tl-item">
+      <h4>③ 启动 API（首次自动建表 + 种子账号）</h4>
+      <div class="when">uvicorn autosec.main:app --port 8000</div>
+      <p><code>lifespan</code> 里依次：init_db → 日志批量写协程 → 本地模式回收孤儿任务 → 就绪。</p>
+    </div>
+    <div class="tl-item">
+      <h4>④ 起 Worker（仅 celery 模式）</h4>
+      <div class="when">celery -A autosec.worker.celery_app worker --concurrency=2</div>
+      <p>Worker 必须与 API 共用同一个 Docker daemon 与同一个 <code>SANDBOX_NAMESPACE</code>。</p>
+    </div>
+    <div class="tl-item">
+      <h4>⑤ 前端</h4>
+      <div class="when">npm run dev 或由 API 托管 dist</div>
+      <p><code>frontend/dist</code> 存在时，后端自动托管 SPA 并把未知路径回退到 <code>index.html</code>。</p>
+    </div>
+  </div>
+
+<pre><span class="c"># 最小本地环境（无 Docker / Redis / PG）</span>
+<span class="k">cd</span> backend
+python3.13 -m venv .venv &amp;&amp; .venv/bin/pip install -e <span class="s">".[test]"</span>
+.venv/bin/python main.py          <span class="c"># http://127.0.0.1:8000</span>
+
+<span class="c"># 生产形态（环境变量覆盖 .env）</span>
+<span class="k">export</span> AUTOSEC_DATABASE_URL=<span class="s">"postgresql+asyncpg://autosec:autosec@pg:5432/autosec"</span>
+<span class="k">export</span> AUTOSEC_REDIS_URL=<span class="s">"redis://redis:6379/5"</span>
+<span class="k">export</span> AUTOSEC_EXECUTION_MODE=celery
+<span class="k">export</span> AUTOSEC_SANDBOX_MODE=docker
+<span class="k">export</span> AUTOSEC_DATAAGENT_ROOT=/opt/dataagent</pre>
+
+  <h3>5.7 接入 dataAgent 要做的三件事</h3>
+  <div class="grid g3">
+    <div class="card">
+      <h4><span class="icon">1</span>指路径</h4>
+      <p><code>AUTOSEC_DATAAGENT_ROOT</code> 指向含 <code>app/sandbox</code> 的仓库；
+        代码会把它插入 <code>sys.path</code> 再导入。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon">2</span>挂仓库</h4>
+      <p>Worker 容器里把 dataAgent 仓库 <code>:ro</code> 挂到 <code>/opt/dataagent</code>，
+        并挂 <code>/var/run/docker.sock</code>。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon">3</span>翻路径</h4>
+      <p>容器内 <code>project_root</code> 与宿主机不同，bind mount 的源路径要由 daemon 解析：
+        设 <code>AUTOSEC_DOCKER_PROJECT_HOST_ROOT</code>。</p>
+    </div>
+  </div>
+
+  <div class="callout warn">
+    <b>路径翻译是最常见的坑</b>：Worker 里看到的是 <code>/app/var/projects/&lt;id&gt;</code>，
+    但 Docker daemon 在宿主机上只认 <code>/opt/autosec/data/projects/&lt;id&gt;</code>。
+    不设 <code>DOCKER_PROJECT_HOST_ROOT</code>，容器会以空目录启动，表现为「源码不存在」。
+  </div>
+
+  <h3>5.8 远程 Docker（ssh）</h3>
+  <p>当 <code>AUTOSEC_DOCKER_HOST=ssh://root@host</code> 时，本机源码无法直接 bind mount。系统会：</p>
+  <ol>
+    <li>用 <code>rsync -a --delete</code> 把项目同步到远端 <code>/opt/autosec/projects/&lt;project_id&gt;</code>；</li>
+    <li>把远端路径以 <code>:ro</code> 挂到任务容器 <code>/workspace</code>；</li>
+    <li>容器内探针用 Python 标准库发请求，镜像不需要 curl。</li>
+  </ol>
+  <p class="small muted">前置条件：本机到目标主机 SSH 免密、本机安装 <code>rsync</code>、远端已有沙箱镜像。</p>
+<pre>AUTOSEC_SANDBOX_MODE=docker
+AUTOSEC_DOCKER_HOST=ssh://root@your-docker-host
+AUTOSEC_REMOTE_PROJECT_ROOT=/opt/autosec/projects
+AUTOSEC_SANDBOX_IMAGE=dataagent-sandbox:latest
+AUTOSEC_SANDBOX_NAMESPACE=autosec</pre>
+
+  <h3>5.9 Redis 分库：三份数据，三种命运</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:180px">用途</th><th style="width:110px">逻辑库</th><th>键前缀</th><th>可丢性</th></tr></thead>
+      <tbody>
+        <tr><td>沙箱归属租约</td><td><code>db 3</code></td><td><code>dataagent:sandbox:autosec:*</code></td><td><b>不可丢</b>，丢了容器会被误回收</td></tr>
+        <tr><td>Celery broker</td><td><code>db 5</code></td><td><code>celery:*</code></td><td>可丢，任务状态在 PG</td></tr>
+        <tr><td>SSE 唤醒</td><td><code>db 6</code></td><td><code>autosec:logs:*</code></td><td>可丢，历史在 <code>task_logs</code></td></tr>
+        <tr><td>dataAgent 元数据锁</td><td><code>db 4</code></td><td><code>dataagent:metadata:*</code></td><td>可丢</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">必须 <code>maxmemory-policy=noeviction</code>：租约键被驱逐，正在跑的任务会被判空闲停掉；
+    Celery 的 unacked 键被驱逐，任务可能重复投递。</p>
+
+  <h3>5.10 配置自检清单</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:300px">症状</th><th>原因</th><th>处理</th></tr></thead>
+      <tbody>
+        <tr><td>首次调用沙箱报「镜像不存在」</td><td>未构建镜像</td><td><code>docker build -t dataagent-sandbox:latest deploy/sandbox</code></td></tr>
+        <tr><td>Agent 读到上一个项目的代码</td><td>容器规格摘要未含只读挂载</td><td>把挂载路径与网络模式纳入 <code>_container_spec_digest</code></td></tr>
+        <tr><td>dataAgent 的容器被误停</td><td>两边 <code>DEPLOYMENT_NAMESPACE</code> 都是 <code>local</code></td><td>AutoSec 改为 <code>autosec</code></td></tr>
+        <tr><td>容器起来了但源码为空</td><td>bind mount 源路径未翻译到宿主机</td><td>设置 <code>DOCKER_PROJECT_HOST_ROOT</code></td></tr>
+        <tr><td>日志不实时、要刷新才出来</td><td>多 Worker 未配 SSE Redis</td><td>设置 <code>SSE_REDIS_URL</code>（db6）</td></tr>
+        <tr><td>任务重复执行</td><td>Redis 驱逐或跨主机 RTT 抖动</td><td><code>noeviction</code>；生产不要把 broker 放公网</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 06 页面截图 ============ -->
+<section id="s6">
+  <div class="sec-head">
+    <div class="sec-num">06</div>
+    <div>
+      <h2 class="sec-title">页面截图：设计落到界面上</h2>
+      <p class="sec-desc">四张真实页面，分别对应「态势大盘 → 评估工作台 → 报告中心 → 报告详情」，把上面的机制串成一条可观察的链路。</p>
+    </div>
+  </div>
+
+  <div class="shot">
+    <div class="bar"><i></i><i></i><i></i><em>项目概览大盘 · Dashboard</em></div>
+    <img src="screenshots/dashboard.png" alt="AutoSec-Agent 项目概览大盘：接入工程、评估中任务、高危漏洞、动态验证率，以及风险等级分布与漏洞类型严重度图表"/>
+    <div class="cap">
+      <b>大盘：把「事实」聚合成态势</b>
+      <span>
+        顶部四张统计卡直接来自 <code>GET /dashboard/stats</code>：接入工程、评估中任务、高危漏洞、动态验证率。
+        下方的风险等级分布与「漏洞类型 × 严重度」堆叠柱，由 <code>assessment_tasks</code> 与 <code>vulnerabilities</code> 聚合而来；
+        项目表格里的 <code>C / H / M / V</code> 分别是 critical / high / medium / verified 计数。
+        这一屏不触发扫描，只读数据库 —— 这正是「数据层是唯一事实源」的可视结果。
+      </span>
+    </div>
+  </div>
+
+  <div class="shot">
+    <div class="bar"><i></i><i></i><i></i><em>安全评估工作台 · Workbench</em></div>
+    <img src="screenshots/workbench.png" alt="AutoSec-Agent 评估工作台：顶部五阶段流水线、左侧漏洞发现列表、中间污点轨迹与 PoC 证据、底部实时执行终端"/>
+    <div class="cap">
+      <b>工作台：上半屏是编排层，下半屏是执行层</b>
+      <span>
+        顶部五阶段步进器直接读 <code>assessment_tasks.current_stage</code> 与各阶段日志耗时：
+        侦察 → 审计 → 动态验证 → 链/补丁 → 报告。这就是「节点推进必须先写 DB」的可视结果 —— 页面不需要问后端“你跑到哪了”，只读字段。
+        左侧漏洞列表带严重度、验证状态、CVSS 与 <code>file:line</code>；中间三个 Tab 分别是<b>污点轨迹</b>、<b>PoC 证据</b>（raw request / response）、<b>修复补丁</b>。
+        底部终端是 <code>task_logs</code> 的 SSE 投影，右侧 CPU / 内存来自日志里的 <code>metrics</code> 快照。
+        「已验证」标记只有在执行层探针真正跑通后才写入 <code>verify_status</code>。
+      </span>
+    </div>
+  </div>
+
+  <div class="shot">
+    <div class="bar"><i></i><i></i><i></i><em>安全报告中心 · Reports</em></div>
+    <img src="screenshots/reports.png" alt="AutoSec-Agent 安全报告中心：可导出报告数量、平均分、极高危项目，以及已完成评估的报告归档列表与 PDF/HTML/MD 导出"/>
+    <div class="cap">
+      <b>报告中心：只列已完成，交付即归档</b>
+      <span>
+        顶部三个指标是「可导出报告数量、平均分、极高危项目」；表格每行是一个已完成评估的项目，
+        展示技术栈、安全评分、风险等级、<code>漏洞 / 已验证</code> 数量与完成时间。
+        右侧「查看 / PDF / HTML / MD」直接对应 <code>GET /tasks/{id}/report/export</code>。
+        报告在 <code>report_gen</code> 节点与评分同一次提交写入 <code>project_archives</code>，所以这一屏看到的就是数据库里的事实。
+      </span>
+    </div>
+  </div>
+
+  <div class="shot">
+    <div class="bar"><i></i><i></i><i></i><em>报告详情 · Report</em></div>
+    <img src="screenshots/report.png" alt="AutoSec-Agent 报告详情：综合安全评分仪表盘、风险等级、严重度统计、漏洞类型分布与 Markdown 报告全文"/>
+    <div class="cap">
+      <b>报告详情：评分、分布与全文</b>
+      <span>
+        左侧是综合安全评分仪表盘与风险等级标签，四张统计卡对应 <code>counts.by_severity</code> 与 <code>counts.verified / total</code>；
+        下方「漏洞类型分布」按类别聚合。右侧是 Markdown 报告全文，按固定七章渲染：项目概况、评分大盘、已验证清单、未验证隐患、攻击路径、整改建议、LLM 摘要。
+        报告里的每个漏洞都带污点轨迹、PoC 报文证据与 Diff 补丁 —— 这就是「动态验证必须可解释」的最终交付物。
+      </span>
+    </div>
+  </div>
+
+  <div class="callout ok">
+    <b>怎么用这四张图讲</b>：先指大盘说“事实聚合”，再指工作台说“编排 + 执行”，
+    然后指报告中心说“交付归档”，最后指报告详情说“证据链闭环”。四张图分别对应数据层、编排/执行层、归档与报告，讲完不跑题。
+  </div>
+</section>
+
+<!-- ============ 07 总结 ============ -->
+<section id="s7">
+  <div class="sec-head">
+    <div class="sec-num">07</div>
+    <div>
+      <h2 class="sec-title">总结与边界</h2>
+      <p class="sec-desc">每个设计都有代价，提前说清楚比被问到好。</p>
+    </div>
+  </div>
+
+  <h3>7.1 六个核心结论</h3>
+  <div class="grid g3">
+    <div class="card">
+      <h4><span class="icon">1</span>智能体的价值是「职责边界」</h4>
+      <p>五个 Agent 各管一段，输入输出可序列化；每一步都有边界、耗时与产物，能单独跑、单独测、单独排障。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon cyan">2</span>LangGraph 的价值是「确定性」</h4>
+      <p>固定五节点 + 可序列化状态，让长流程可讲、可查、可中断；线性图让恢复与复算足够简单。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon violet">3</span>数据层的价值是「事实」</h4>
+      <p>状态字段、日志表、归档三件套，撑住了观测、审计与交付；单库 + 有序写入，不做分布式事务。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon green">4</span>沙箱的价值是「隔离 + 可替换」</h4>
+      <p>一个接口三种后端，任务级容器与卷；换后端不改上层一行代码，失控也只在沙箱里。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon amber">5</span>配置的价值是「形态可选」</h4>
+      <p>三个开关组合出开发最小、本地演示、生产三套形态；依赖与启动顺序固定，环境可复制。</p>
+    </div>
+    <div class="card">
+      <h4><span class="icon red">6</span>失败不阻塞交付</h4>
+      <p>靶场起不来时漏洞降级为 Unverified，报告继续生成；动态验证只提升置信度，不阻断流水线。</p>
+    </div>
+  </div>
+
+  <h3>7.2 关键取舍</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:210px">选择</th><th>换来了什么</th><th>代价 / 约束</th></tr></thead>
+      <tbody>
+        <tr><td>线性五节点，不用动态路由</td><td>阶段可观测、可复算、可单节点调试</td><td>新增阶段要改图；阶段内分支不能让图自动跳过节点</td></tr>
+        <tr><td>state 只存可序列化字段</td><td>不绑定进程与运行时对象，可迁移、可持久化</td><td>每个节点都要按 <code>task_id</code> 重载上下文，多一次查询</td></tr>
+        <tr><td>DB 作为唯一事实源，不启用 checkpointer</td><td>恢复语义简单，重启按状态字段回收</td><td>没有“从断点精确续跑”，只有“重跑整个任务”</td></tr>
+        <tr><td>日志批量落库 + Redis 仅唤醒</td><td>高频日志不打爆 DB，Redis 丢了也不丢日志</td><td>实时性取决于 500 ms 批次与一次补读</td></tr>
+        <tr><td>归档走单库（32 MB 分界 + Large Object）</td><td>不引入对象存储，备份只备一个库</td><td>大文件必须流式读写，删除要管 <code>lo_unlink</code></td></tr>
+        <tr><td>复用 dataAgent 沙箱</td><td>不重写容器池、卷、租约、回收</td><td>必须改命名空间、扩展 spec 摘要，且与 dataAgent 共用 Docker daemon</td></tr>
+        <tr><td>任务级租户键 <code>sandbox_seq</code></td><td>并发任务之间容器、网络、配额完全隔离</td><td>多一列唯一键；沙箱不负责鉴权，需上层补</td></tr>
+        <tr><td>本地沙箱子进程</td><td>无 Docker 也能开发与演示</td><td>不是安全隔离，生产必须 <code>sandbox_mode=docker</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>7.3 一页速查</h3>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:150px">问题</th><th>答案</th><th style="width:260px">代码位置</th></tr></thead>
+      <tbody>
+        <tr><td>五个智能体是什么</td><td>Recon / CodeAudit / PoCVerify / ExploitPatch / Report</td><td><code>services/agents/*.py</code></td></tr>
+        <tr><td>LangGraph 怎么串</td><td>StateGraph 五节点线性图，无条件边，状态只放数据</td><td><code>services/graph_pipeline.py</code></td></tr>
+        <tr><td>数据存在哪</td><td>PostgreSQL / SQLite 单库；Redis 只放可丢数据；归档走 32 MB 分界</td><td><code>models.py</code> · <code>archives.py</code> · <code>task_logs.py</code></td></tr>
+        <tr><td>沙箱怎么隔离</td><td>一任务一容器一卷，六维隔离，network=none / internal 两阶段</td><td><code>services/sandbox/*.py</code></td></tr>
+        <tr><td>运行环境怎么配</td><td>三个开关、七组变量、五步启动；靶场一套镜像，按工程现场配四元组</td><td><code>config.py</code> · <code>deploy/sandbox/Dockerfile</code> · <code>agents/recon.py</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout">
+    <b>最后一句</b>：这套系统真正的“核心功能”不是某个算法，而是<b>把不可控的代码执行，拆成可控的五段</b>：
+    每段有明确的智能体、明确的输入输出、明确的落库字段，最终由沙箱隔离执行、由报告闭环交付。
+  </div>
+</section>
+</main>
+
+<button id="top" title="回到顶部">↑</button>
+
+<script>
+(function () {
+  var bar = document.getElementById('progress');
+  var top = document.getElementById('top');
+  var links = Array.prototype.slice.call(document.querySelectorAll('#nav a'));
+  var sections = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+
+  function onScroll() {
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    var p = max > 0 ? (h.scrollTop || document.body.scrollTop) / max : 0;
+    bar.style.width = (p * 100).toFixed(2) + '%';
+    if (h.scrollTop > 500) { top.classList.add('show'); } else { top.classList.remove('show'); }
+
+    var idx = 0;
+    for (var i = 0; i < sections.length; i++) {
+      if (sections[i] && sections[i].getBoundingClientRect().top <= 140) { idx = i; }
+    }
+    links.forEach(function (a, i) { a.classList.toggle('active', i === idx); });
+  }
+
+  document.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  onScroll();
+
+  top.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) { return; }
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') { return; }
+    var active = 0;
+    links.forEach(function (a, i) { if (a.classList.contains('active')) { active = i; } });
+    var next = e.key === 'ArrowRight' ? active + 1 : active - 1;
+    if (next < 0 || next >= links.length) { return; }
+    e.preventDefault();
+    links[next].click();
+  });
+})();
+</script>
+
+</body>
+</html>
